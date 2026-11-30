@@ -1,0 +1,4 @@
+:NATIVE MODULES:
+.so
+dlopen
+dlsym

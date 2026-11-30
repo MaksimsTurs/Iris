@@ -1,0 +1,5 @@
+:CONVERSION:
+var i: i64 = 1.0;       <- not allowed
+var i: i34 = 1.0 as i64 <- not allowed
+var i: i64 = 1.0 as i34 <- not allowed
+var i: i64 = 1.0 as i64 <- allowed
