@@ -2,9 +2,6 @@
 #define H_IRIS_PARSER
 
 #include "iris/module.h"
-#include "iris/utils.h"
-#include "iris/mem.h"
-#include "iris/typedef.h"
 
 #define IRIS_PARSER_DEF_ARR_CAP 8
 
