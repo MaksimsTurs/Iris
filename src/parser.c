@@ -168,8 +168,7 @@ static i8_t Iris_ParserOpKindToBindPower(Iris_OpKind kind)
   if(kind == OP_EQ || kind == OP_NEQ ||
      kind == OP_EGT || kind == OP_ELT || 
      kind == OP_GT || kind == OP_LT)              return 3;
-  if(kind == OP_AND || kind == OP_BIT_OR || 
-     kind == OP_BIT_NOT || kind == OP_BIT_XOR || 
+  if(kind == OP_BIT_NOT || kind == OP_BIT_XOR ||
      kind == OP_BIT_LSHT || kind == OP_BIT_RSHT)  return 4;
   if(kind == OP_PLUS || kind == OP_MINUS)         return 5;
   if(kind == OP_MUL || kind == OP_DIV)            return 6;
