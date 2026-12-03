@@ -1,43 +1,43 @@
 #include "iris/lexer.h"
 
-#define Iris_LexerHasImprt($lex)        ((($lex)->tokens.len > 0) && (($lex)->tokens.buff[($lex)->tokens.len - 1].kind == TK_IMPRT))
-#define Iris_LexerIsEof($lex)           (($lex)->ch == EOF)
-#define Iris_LexerIsAlpha($lex)         ((($lex)->ch >= 'a' && ($lex)->ch <= 'z') || (($lex)->ch >= 'A' && ($lex)->ch <= 'Z'))
-#define Iris_LexerIsNumeric($lex)       (($lex)->ch >= '0' && ($lex)->ch <= '9')
-#define Iris_LexerIsImprtPath($lex)     (Iris_LexerIsAlpha($lex) || Iris_LexerIsNumeric($lex) || ($lex)->ch == '/' || ($lex)->ch == ':')
-#define Iris_LexerIsStartOfIdent($lex)  (Iris_LexerIsAlpha($lex) || ($lex)->ch == '_') 
+#define Iris_LexerHasImprt($lex)        ((($lex).tokens.len > 0) && (($lex).tokens.buff[($lex).tokens.len - 1].kind == TK_IMPRT))
+#define Iris_LexerIsEof($lex)           (($lex).ch == EOF)
+#define Iris_LexerIsAlpha($lex)         ((($lex).ch >= 'a' && ($lex).ch <= 'z') || (($lex).ch >= 'A' && ($lex).ch <= 'Z'))
+#define Iris_LexerIsNumeric($lex)       (($lex).ch >= '0' && ($lex).ch <= '9')
+#define Iris_LexerIsImprtPath($lex)     (Iris_LexerIsAlpha($lex) || Iris_LexerIsNumeric($lex) || ($lex).ch == '/' || ($lex).ch == ':')
+#define Iris_LexerIsStartOfIdent($lex)  (Iris_LexerIsAlpha($lex) || ($lex).ch == '_') 
 #define Iris_LexerIsIdent($lex)         (Iris_LexerIsStartOfIdent($lex) || Iris_LexerIsNumeric($lex))
-#define Iris_LexerIsSpace($lex)         (($lex)->ch == ' ' || ($lex)->ch == '\t' || ($lex)->ch == '\n')
-#define Iris_LexerIsComment($lex)       ($lex)->ch == '#'
+#define Iris_LexerIsSpace($lex)         (($lex).ch == ' ' || ($lex).ch == '\t' || ($lex).ch == '\n')
+#define Iris_LexerIsComment($lex)       ($lex).ch == '#'
 #define Iris_LexerIsLitNan($token)      Iris_IsSomeToken(($token), "nan")
 #define Iris_LexerIsLitInf($token)      Iris_IsSomeToken(($token), "inf")
 #define Iris_LexerIsLitNil($token)      Iris_IsSomeToken(($token), "nil")
 #define Iris_LexerIsLitBool($token)     (Iris_IsSomeToken(($token), "true") || Iris_IsSomeToken(($token), "false"))
-#define Iris_LexerIsLitNum($lex)        (Iris_LexerIsNumeric($lex) || Iris_LexerIsAlpha($lex) || ($lex)->ch == '.')
-#define Iris_LexerIsLitStr($lex)        (($lex)->ch == '"')
+#define Iris_LexerIsLitNum($lex)        (Iris_LexerIsNumeric($lex) || Iris_LexerIsAlpha($lex) || ($lex).ch == '.')
+#define Iris_LexerIsLitStr($lex)        (($lex).ch == '"')
 
 static const char_t* keywords[] = { "fn", "if", "else", "elif", "for", "ret", "var", "mut", "imprt", "exprt", "strct", null };
 static const char_t* types[]    = { "void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32" , "f64", null };
 
-static Iris_Token* Iris_LexerNewToken(Iris_Lexer* lex, Iris_TokenKind kind)
+static Iris_Token* Iris_LexerNewToken(Iris_Module* module, Iris_TokenKind kind)
 {
   Iris_Token token = {0};
 
   token.kind = kind;
-  token.loc.col = lex->col;
-  token.loc.row = lex->row + 1;
-  token.loc.path = lex->src.path;
-  token.ptr = &lex->src.buff[lex->src.iter - 1];
+  token.loc.col = module->lex.col;
+  token.loc.row = module->lex.row + 1;
+  token.loc.path = module->src.path;
+  token.ptr = &module->src.buff[module->src.iter - 1];
   token.len = 1;
 
-  if(!Iris_ArrayHasCap(lex->tokens))
+  if(!Iris_ArrayHasCap(module->lex.tokens))
   {
-    Iris_ArrayRealloc(lex->tokens, lex->tokens.cap * 2);
-    if(!lex->tokens.buff) Iris_Panic("could not expand tokens array");
+    Iris_ArrayRealloc(module->lex.tokens, module->lex.tokens.cap * 2);
+    if(!module->lex.tokens.buff) Iris_Panic("could not expand tokens array");
   }
 
-  Iris_ArrayPush(lex->tokens, token);
-  return Iris_ArrayAtBack(lex->tokens);
+  Iris_ArrayPush(module->lex.tokens, token);
+  return Iris_ArrayAtBack(module->lex.tokens);
 }
 
 static bool_t Iris_LexerIsKeyword(const Iris_Token* token)
@@ -77,85 +77,83 @@ static Iris_TokenKind Iris_LexerGetKeywordKind(const Iris_Token* token)
   return TK_UNKNOWN;
 }
 
-static char_t Iris_LexerConsumeChar(Iris_Lexer* lex)
+static char_t Iris_LexerConsumeChar(Iris_Module* module)
 {
-  if(lex->src.iter >= lex->src.len)
+  if(module->src.iter >= module->src.len)
   {
-    lex->ch = EOF;
+    module->lex.ch = EOF;
   }
   else
   {
-    lex->ch = lex->src.buff[lex->src.iter++];
+    module->lex.ch = module->src.buff[module->src.iter++];
 
-    if(lex->ch == '\n')
+    if(module->lex.ch == '\n')
     {
-      lex->col = 0;
-      lex->row++;
+      module->lex.col = 0;
+      module->lex.row++;
     }
     else
     {
-      lex->col++;
+      module->lex.col++;
     }
   }
 
-  return lex->ch;
+  return module->lex.ch;
 }
 
-void_t Iris_LexerNew(Iris_Lexer* lex, const i8_t* path)
+void_t Iris_LexerNew(Iris_Module* module)
 {
-  lex->src = Iris_LoadSource(path);
-  lex->row = 0;
-  lex->ch = 0;
-  lex->col = 0;
-  lex->tokens.iter = 0;
-  Iris_ArrayNew(lex->tokens, IRIS_LEXER_DEF_TOKENS_CAP);
-  if(!lex->tokens.buff) Iris_Panic("could not allocate token array");
+  module->lex.row = 0;
+  module->lex.ch = 0;
+  module->lex.col = 0;
+  module->lex.tokens.iter = 0;
+  Iris_ArrayNew(module->lex.tokens, IRIS_LEXER_DEF_TOKENS_CAP);
+  if(!module->lex.tokens.buff) Iris_Panic("could not allocate token array");
 }
 
-void_t Iris_LexerDestroy(Iris_Lexer* lex)
+void_t Iris_LexerDestroy(Iris_Module* module)
 {
-  lex->tokens.iter = 0;
-  Iris_ArrayFree(lex->tokens);
-  Iris_ArrayFree(lex->src);
-  lex->ch = 0;
-  lex->col = 0;
-  lex->row = 0;
+  module->lex.tokens.iter = 0;
+  Iris_ArrayFree(module->lex.tokens);
+  module->lex.ch = 0;
+  module->lex.col = 0;
+  module->lex.row = 0;
 }
 
-void_t Iris_LexerTokenize(Iris_Lexer* lex)
+void_t Iris_LexerTokenize(Iris_Module* module)
 {
   Iris_Token* token = null;
 
-  Iris_LexerConsumeChar(lex);
+  Iris_LexerConsumeChar(module);
   
-  while(!Iris_LexerIsEof(lex))
+  while(!Iris_LexerIsEof(module->lex))
   {
-    if(Iris_LexerIsComment(lex))
+    if(Iris_LexerIsComment(module->lex))
     {
-      while(Iris_LexerConsumeChar(lex) != '\n');
+      while(Iris_LexerConsumeChar(module) != '\n');
     }
-    else if(Iris_LexerHasImprt(lex))
+    else if(Iris_LexerHasImprt(module->lex))
     {
-      while(Iris_LexerIsSpace(lex)) Iris_LexerConsumeChar(lex);
+      while(Iris_LexerIsSpace(module->lex)) Iris_LexerConsumeChar(module);
       
-      token = Iris_LexerNewToken(lex, TK_MODULE);
+      token = Iris_LexerNewToken(module, TK_MODULE);
       
-      while(Iris_LexerIsImprtPath(lex))
+      while(Iris_LexerIsImprtPath(module->lex))
       {
         token->len++;
-        Iris_LexerConsumeChar(lex);
+        Iris_LexerConsumeChar(module);
       }
       token->len--;
     }
-    else if(Iris_LexerIsStartOfIdent(lex))
+    else if(Iris_LexerIsStartOfIdent(module->lex))
     {
-      token = Iris_LexerNewToken(lex, TK_IDENT);
-      Iris_LexerConsumeChar(lex);
+      token = Iris_LexerNewToken(module, TK_IDENT);
+      Iris_LexerConsumeChar(module);
       
-      while(Iris_LexerIsIdent(lex))
+      while(Iris_LexerIsIdent(module->lex))
       {
         token->len++;
-        Iris_LexerConsumeChar(lex);
+        Iris_LexerConsumeChar(module);
       }
 
       if(Iris_LexerIsKeyword(token))      token->kind = Iris_LexerGetKeywordKind(token);
@@ -165,36 +163,36 @@ void_t Iris_LexerTokenize(Iris_Lexer* lex)
       else if(Iris_LexerIsLitNan(token))  token->kind = TK_LIT_NAN;
       else if(Iris_LexerIsLitNil(token))  token->kind = TK_LIT_NIL;
     }
-    else if(Iris_LexerIsLitStr(lex))
+    else if(Iris_LexerIsLitStr(module->lex))
     {
-      token = Iris_LexerNewToken(lex, TK_LIT_STR);
+      token = Iris_LexerNewToken(module, TK_LIT_STR);
       token->ptr++;
-      Iris_LexerConsumeChar(lex);
+      Iris_LexerConsumeChar(module);
 
-      while(lex->ch != '"')
+      while(module->lex.ch != '"')
       {
         token->len++;
-        Iris_LexerConsumeChar(lex);
+        Iris_LexerConsumeChar(module);
       }
      
       token->len--;
-      Iris_LexerConsumeChar(lex);
+      Iris_LexerConsumeChar(module);
     }
-    else if(Iris_LexerIsLitNum(lex))
+    else if(Iris_LexerIsLitNum(module->lex))
     {
-      token = Iris_LexerNewToken(lex, TK_LIT_NUM);
-      Iris_LexerConsumeChar(lex);
+      token = Iris_LexerNewToken(module, TK_LIT_NUM);
+      Iris_LexerConsumeChar(module);
       
-      while(Iris_LexerIsLitNum(lex))
+      while(Iris_LexerIsLitNum(module->lex))
       {
         token->len++;
-        Iris_LexerConsumeChar(lex);
+        Iris_LexerConsumeChar(module);
       }
     }
-    else if(!Iris_LexerIsSpace(lex))
+    else if(!Iris_LexerIsSpace(module->lex))
     {
-      token = Iris_LexerNewToken(lex, TK_UNKNOWN);
-      Iris_LexerConsumeChar(lex);
+      token = Iris_LexerNewToken(module, TK_UNKNOWN);
+      Iris_LexerConsumeChar(module);
 
       switch(*token->ptr)
       {
@@ -218,91 +216,91 @@ void_t Iris_LexerTokenize(Iris_Lexer* lex)
         case '&': 
           token->kind = TK_OPERSANT;
 
-          if(lex->ch == '&')
+          if(module->lex.ch == '&')
           {
             token->kind = TK_AND;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         case '|':
           token->kind = TK_BIT_OR;
 
-          if(lex->ch == '|')
+          if(module->lex.ch == '|')
           {
             token->kind = TK_OR;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         case '<':
           token->kind = TK_LT;
           
-          if(lex->ch == '=')
+          if(module->lex.ch == '=')
           {
             token->kind = TK_ELT;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
-          else if(lex->ch == '<')
+          else if(module->lex.ch == '<')
           {
             token->kind = TK_BIT_LSHT;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         case '>':
           token->kind = TK_GT;
           
-          if(lex->ch == '=')
+          if(module->lex.ch == '=')
           {
             token->kind = TK_EGT;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
-          else if(lex->ch == '>')
+          else if(module->lex.ch == '>')
           {
             token->kind = TK_BIT_RSHT;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         case '!':
           token->kind = TK_NOT;
 
-          if(lex->ch == '=')
+          if(module->lex.ch == '=')
           {
             token->kind = TK_NEQ;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         case '=':
           token->kind = TK_ASSIGN;
           
-          if(lex->ch == '=')
+          if(module->lex.ch == '=')
           {
             token->kind = TK_EQ;
             token->len++;
-            Iris_LexerConsumeChar(lex);
+            Iris_LexerConsumeChar(module);
           }
           break;
         default:
-          Iris_LexerConsumeChar(lex);
+          Iris_LexerConsumeChar(module);
       }
     }
     else
     {
-      Iris_LexerConsumeChar(lex);
+      Iris_LexerConsumeChar(module);
     }
   }
 
-  Iris_LexerNewToken(lex, TK_EOF);
+  Iris_LexerNewToken(module, TK_EOF);
 }
 
-void_t Iris_LexerDump(const Iris_Lexer* lex)
+void_t Iris_LexerDump(const Iris_Module* module)
 {
-  for(i64_t i = 0; i < lex->tokens.len; i++) Iris_LexerPrint(Iris_ArrayAt(lex->tokens, i));
+  for(i64_t i = 0; i < module->lex.tokens.len; i++) Iris_LexerPrint(Iris_ArrayAt(module->lex.tokens, i));
 }
 
 void_t Iris_LexerPrint(const Iris_Token *token)
@@ -315,20 +313,20 @@ void_t Iris_LexerPrint(const Iris_Token *token)
   );
 }
 
-Iris_Token* Iris_LexerConsumeToken(Iris_Lexer* lex)
+Iris_Token* Iris_LexerConsumeToken(Iris_Module* module)
 {
-  Iris_Token* token = Iris_ArrayAt(lex->tokens, lex->tokens.iter);
-  if(token->kind == TK_EOF) return Iris_ArrayAt(lex->tokens, lex->tokens.iter);
-  lex->tokens.iter++;
+  Iris_Token* token = Iris_ArrayAt(module->lex.tokens, module->lex.tokens.iter);
+  if(token->kind == TK_EOF) return Iris_ArrayAt(module->lex.tokens, module->lex.tokens.iter);
+  module->lex.tokens.iter++;
   return token;
 }
 
-Iris_Token* Iris_LexerPickToken(Iris_Lexer* lex, i64_t offset)
+Iris_Token* Iris_LexerPickToken(Iris_Module* module, i64_t offset)
 {
-  const i64_t index = lex->tokens.iter + offset;
+  const i64_t index = module->lex.tokens.iter + offset;
   Iris_Token* token = null;
-  if(index >= lex->tokens.len) return Iris_ArrayAt(lex->tokens, lex->tokens.len);
-  token = Iris_ArrayAt(lex->tokens, index);
+  if(index >= module->lex.tokens.len) return Iris_ArrayAt(module->lex.tokens, module->lex.tokens.len);
+  token = Iris_ArrayAt(module->lex.tokens, index);
   return token;
 }
 

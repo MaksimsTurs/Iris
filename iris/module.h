@@ -1,27 +1,24 @@
 #ifndef H_IRIS_MODULE
 #define H_IRIS_MODULE
 
+#include "iris/iris.h"
+#include "iris/lexer.h"
+#include "iris/parser.h"
+#include "iris/mem.h"
 #include "iris/typedef.h"
+#include "iris/utils.h"
 
-typedef struct
-{
-  i64_t* buff;
-  i64_t  cap;
-  i64_t  len;
-} Iris_ModuleImprts;
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <limits.h>
 
-typedef struct
-{
-  const char_t*     path;
-  i64_t             id;
-  Iris_ModuleImprts imprts;
-} Iris_Module;
+#define IRIS_MODULE_PATH_BUFF_SIZE PATH_MAX
+#define IRIS_MODULE_INVALID_ID     -1
+#define IRIS_MODULE_DEF_EXPRTS_CAP 2
+#define IRIS_MODULE_DEF_DEPS_CAP   2
 
-typedef struct
-{
-  Iris_Module* buff;
-  i64_t        cap;
-  i64_t        len;
-} Iris_Modules;
+i64_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
 
 #endif

@@ -2,17 +2,16 @@
 #define H_IRIS_MEM
 
 #include "iris/typedef.h"
-#include "iris/utils.h"
 
 #include <stdlib.h>
 
 #define Iris_ArrayNew($array, $cap) do {                          \
-  ($array).buff = malloc(((u64_t)$cap) * sizeof(*($array).buff)); \
+  ($array).buff = malloc(((i64_t)$cap) * (i64_t)sizeof(*($array).buff)); \
   ($array).cap = $cap;                                            \
   ($array).len = 0;                                               \
 } while(0)
 #define Iris_ArrayRealloc($array, $cap) do {                                         \
-  ($array).buff = realloc(($array).buff, (((u64_t)$cap) * sizeof(*($array).buff))); \
+  ($array).buff = realloc(($array).buff, (((i64_t)$cap) * (i64_t)sizeof(*($array).buff))); \
   ($array).cap = $cap;                                                              \
 } while(0)
 #define Iris_ArrayFree($array) do { \
@@ -49,15 +48,15 @@
 typedef struct Iris_Arena
 {
   ptr_t buff;
-  u64_t allocated;
-  u64_t used;
+  i64_t allocated;
+  i64_t used;
 
   struct Iris_Arena* next;
   struct Iris_Arena* tail;
 } Iris_Arena;
 
-Iris_Arena* Iris_ArenaNew(u64_t size);
-ptr_t       Iris_ArenaAlloc(Iris_Arena* arena, u64_t size);
+Iris_Arena* Iris_ArenaNew(i64_t size);
+ptr_t       Iris_ArenaAlloc(Iris_Arena* arena, i64_t size);
 void_t      Iris_ArenaFree(Iris_Arena* arena);
 
 #endif

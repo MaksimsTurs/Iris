@@ -20,39 +20,53 @@
 #define IRIS_ERR_REDEFINED   "Redefined"
 #define IRIS_EXTENSION       "iris"
 
-#define Iris_Attr(...)                  __attribute__((__VA_ARGS__))
-#define Iris_Panic(...)                 do { printf(IRIS_ERR IRIS_ANSI_RES " [%s:%i]: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n!"); exit(-1); } while(false)
-#define Iris_As($T, $val)               (($T)($val))
-#define Iris_Max($a, $b)                ($a) > ($b) ? ($a) : ($b)
-#define Iris_IsSomeToken($token, $word) Iris_StrnCmp(($token)->ptr, $word, Iris_Max(($token)->len, (i64_t)(sizeof($word) - 1)))
-#define Iris_Diagnostic($type, $sufix, $loc, ...) do {                            \
-  printf($type "[" $sufix "]" IRIS_ANSI_RES);                                     \
-  printf("[%s:%li:%li]: ", ($loc)->path, ($loc)->row, ($loc)->col); \
-  printf(__VA_ARGS__);                                                            \
-  printf("!\n");                                                                  \
-  exit(-1);                                                                       \
+#define Iris_Attr(...)                      __attribute__((__VA_ARGS__))
+#define Iris_Panic(...)                     do { printf(IRIS_ERR IRIS_ANSI_RES " [%s:%i]: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("!\n"); exit(-1); } while(false)
+#define Iris_As($T, $val)                   (($T)($val))
+#define Iris_Max($a, $b)                    ($a) > ($b) ? ($a) : ($b)
+#define Iris_IsSomeToken($token, $word)     Iris_StrnCmp(($token)->ptr, $word, Iris_Max(($token)->len, (i64_t)(sizeof($word) - 1)))
+#define Iris_IsSomeWord($buff, $len, $word) Iris_StrnCmp($buff, $word, Iris_Max($len, (i64_t)(sizeof($word) - 1)))
+#define Iris_HasPrefix($buff, $prefix)      Iris_StrnCmp($buff, $prefix, (i64_t)(sizeof($prefix) - 1))
+#define Iris_Diagnostic($type, $sufix, $loc, ...) do {              \
+  printf($type "[" $sufix "]" IRIS_ANSI_RES);                       \
+  printf("[%.*s:%li:%li]: ",                                      \
+    (i32_t)($loc)->path.len, ($loc)->path.buff, ($loc)->row, ($loc)->col); \
+  printf(__VA_ARGS__);                                              \
+  printf("!\n");                                                    \
+  exit(-1);                                                         \
 } while(false)
 
 typedef struct
 {
-  char_t* path;
   char_t* buff;
-  u64_t   cap;
-  u64_t   len;
-  u64_t   iter;
+  i64_t   cap;
+  i64_t   len;
+} Iris_String;
+
+typedef struct
+{
+  Iris_String path;
+  char_t*     buff;
+  i64_t       cap;
+  i64_t       len;
+  i64_t       iter;
 } Iris_Source;
 
 typedef struct
 {
-  char_t* path;
-  i64_t   row;
-  i64_t   col;
+  Iris_String path;
+  i64_t       row;
+  i64_t       col;
 } Iris_Location;
 
-Iris_Source Iris_LoadSource(const char_t* modulepath);
-void_t      Iris_DumpSource(const char_t* code, i64_t len);
-bool_t      Iris_IsSource(const char_t* modulepath);
+Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path);
+void_t      Iris_DumpSource(const Iris_Source* src);
+bool_t      Iris_IsValidFile(const char_t* path, i64_t len);
 bool_t      Iris_StrnCmp(const char_t* sa, const char_t* sb, i64_t len);
+Iris_String Iris_StringNew(char_t* str);
+Iris_String Iris_StringWithLenNew(char_t* str, i64_t len);
+void_t      Iris_StringAppend(Iris_String* str, const char_t* val);
+void_t      Iris_StringAppendWithLen(Iris_String* str, char_t* val, i64_t len);
 
 #endif
 

@@ -106,7 +106,7 @@ static void_t Iris_SemanticCheckNode(Iris_Parser* parser, Iris_Node* node)
     if((!maybe_ret || (maybe_ret && !maybe_ret->as.ret)) && node->as.fn_def.ret_type.kind != TP_VOID)
       Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &node->loc, "return value with type \"%s\" does not match return type \"%s\" of a function \"%.*s\"",
         Iris_ParserTypeKindToString(TP_VOID), Iris_ParserTypeKindToString(node->as.fn_def.ret_type.kind),
-        node->as.fn_def.symbol.len, node->as.fn_def.symbol.ptr);
+        node->as.fn_def.symbol.len, node->as.fn_def.symbol.buff);
 
     if(maybe_ret)
     {
@@ -114,7 +114,7 @@ static void_t Iris_SemanticCheckNode(Iris_Parser* parser, Iris_Node* node)
       if(type.kind != node->as.fn_def.ret_type.kind)
         Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &node->loc, "return value with type \"%s\" does not match return type \"%s\" of a function \"%.*s\"",
           Iris_ParserTypeKindToString(type.kind), Iris_ParserTypeKindToString(node->as.fn_def.ret_type.kind),
-          node->as.fn_def.symbol.len, node->as.fn_def.symbol.ptr);
+          node->as.fn_def.symbol.len, node->as.fn_def.symbol.buff);
     }
   } 
   else if(node->kind == NODE_VAR)
