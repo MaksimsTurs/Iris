@@ -1,4 +1,6 @@
 #include "iris/parser.h"
+#include "iris/iris.h"
+#include "iris/lexer.h"
 
 static Iris_Node* Iris_ParserParseStmtOrExpr(Iris* iris, Iris_Module* module);
 static Iris_Node* Iris_ParserParseBinExpr(Iris* iris, Iris_Module* module, Iris_Scope* scope, i8_t min_bp);
@@ -177,9 +179,9 @@ static i8_t Iris_ParserOpKindToBindPower(Iris_OpKind kind)
 
 static char_t* Iris_ParserTKLToString(const Iris_TokenKind* kinds)
 {
-  Iris_TokenKind kind = TK_UNKNOWN;
-  char_t* message = malloc(1024);
+  static char_t message[1024] = {0};
   size_t offset = 0;
+  Iris_TokenKind kind = TK_UNKNOWN;
   
   for(size_t i = 0; (kind = kinds[i]) != TK_UNKNOWN; i++)
   {
@@ -232,8 +234,14 @@ static Iris_Token* Iris_ParserExpectAndConsume(Iris_Module* module, const Iris_T
 {
   Iris_Token* token = Iris_LexerConsumeToken(module);
   Iris_TokenKind kind = -1;
+  
   if(kinds) for(size_t i = 0; (kind = kinds[i]) != -1; i++) if(token->kind == kinds[i]) return token;
-  Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%.*s\"", Iris_ParserTKLToString(kinds), Iris_As(i32_t, token->len), token->ptr);
+  
+  if(token->kind == TK_EOF)
+    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%s\"", Iris_ParserTKLToString(kinds), Iris_LexerTokenKindToString(token->kind));
+  else
+    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%.*s\"", Iris_ParserTKLToString(kinds), Iris_As(i32_t, token->len), token->ptr);
+  
   return null;
 }
 
@@ -241,8 +249,14 @@ static Iris_Token* Iris_ParserExpectAndPick(Iris_Module* module, size_t offset, 
 {
   Iris_Token* token = Iris_LexerPickToken(module, offset);
   Iris_TokenKind kind = -1;
+  
   if(kinds) for(size_t i = 0; (kind = kinds[i]) != -1; i++) if(token->kind == kinds[i]) return token;
-  Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%.*s\"", Iris_ParserTKLToString(kinds), Iris_As(i32_t, token->len), token->ptr);
+  
+  if(token->kind == TK_EOF)
+    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%s\"", Iris_ParserTKLToString(kinds), Iris_LexerTokenKindToString(token->kind));
+  else
+    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "expected %s but got \"%.*s\"", Iris_ParserTKLToString(kinds), Iris_As(i32_t, token->len), token->ptr);
+  
   return null;
 }
 
