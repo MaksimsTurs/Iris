@@ -28,11 +28,12 @@ Iris_Arena* Iris_ArenaNew(size_t size)
   return arena;
 }
 
+// TODO: Somehow fix memory aligment.
 ptr_t Iris_ArenaAlloc(Iris_Arena* arena, size_t size)
 {
   Iris_Arena* tmp = arena;
   ptr_t addr = null;
-
+  
   if(!Iris_ArenaHasMemory(tmp, size)) tmp = Iris_ArenaFindFree(tmp, size);
   
   if(!tmp)
