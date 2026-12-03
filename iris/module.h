@@ -7,9 +7,8 @@
 
 #include <stddef.h>
 #include <unistd.h>
-#include <limits.h>
 
-#define IRIS_MODULE_PATH_BUFF_SIZE PATH_MAX
+#define IRIS_MODULE_PATH_BUFF_SIZE 4096
 #define IRIS_MODULE_INVALID_ID     UINT16_MAX
 #define IRIS_MODULE_DEF_EXPRTS_CAP 2
 #define IRIS_MODULE_DEF_DEPS_CAP   2

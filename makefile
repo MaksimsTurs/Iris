@@ -2,7 +2,8 @@ EXE		 := irisc
 CC		 := clang
 Type	 ?= Debug
 
-CFLAGS := -Wextra
+CFLAGS := -std=c99
+CFLAGS += -Wextra
 CFLAGS += -Wall
 CFLAGS += -Wfloat-equal
 CFLAGS += -Wunreachable-code
