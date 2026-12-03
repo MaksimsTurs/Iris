@@ -4,11 +4,6 @@
 #include "iris/typedef.h"
 #include "iris/utils.h"
 
-#include <stddef.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <limits.h>
-
 // Lexer specific structures, enums and macros.
 
 typedef enum 
