@@ -3,11 +3,6 @@
 
 #include "iris/opcodes.h"
 #include "iris/iris.h"
-#include "iris/mem.h"
-#include "iris/typedef.h"
-
-#include <stddef.h>
-#include <stdio.h>
 
 #define IRIS_BYTECODE_DEF_CODE_CAP         256
 #define IRIS_BYTECODE_DEF_JMP_ENTRIES_CAP  8
