@@ -1,7 +1,6 @@
 #include "iris/iris.h"
 #include "iris/lexer.h"
 #include "iris/parser.h"
-#include "iris/typedef.h"
 
 #define IRIS_VERSION "0.0.0-alpha"
 
@@ -28,7 +27,7 @@
 
 static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
 {
-  u64_t arg_len = 0;
+  size_t arg_len = 0;
 
   if(len == 1)
   {
@@ -38,7 +37,7 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
 
   for(i32_t i = 1; i < len; i++)
   {
-    arg_len = strlen(args[i]);
+    arg_len = Iris_As(size_t, strlen(args[i]));
     
     if(Iris_IsSomeWord(args[i], arg_len, "help"))
     {
@@ -91,13 +90,13 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
   {
-    for(i64_t i = 0; i < iris.modules.len; i++)
+    for(size_t i = 0; i < iris.modules.len; i++)
       Iris_LexerDump(&iris.modules.buff[i]);
   }
 
   if(Iris_HasFlag(iris.opt.flags, FLAG_PAST))
   {
-    for(i64_t i = 0; i < iris.modules.len; i++)
+    for(size_t i = 0; i < iris.modules.len; i++)
       Iris_ParserDump(iris.modules.buff[i].parser.root);
   }
   

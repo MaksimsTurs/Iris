@@ -8,6 +8,7 @@
 #include "iris/typedef.h"
 #include "iris/utils.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,10 +16,10 @@
 #include <limits.h>
 
 #define IRIS_MODULE_PATH_BUFF_SIZE PATH_MAX
-#define IRIS_MODULE_INVALID_ID     -1
+#define IRIS_MODULE_INVALID_ID     UINT16_MAX
 #define IRIS_MODULE_DEF_EXPRTS_CAP 2
 #define IRIS_MODULE_DEF_DEPS_CAP   2
 
-i64_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
+size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
 
 #endif

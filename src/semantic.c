@@ -90,13 +90,13 @@ static void_t Iris_SemanticCheckNode(Iris_Parser* parser, Iris_Node* node)
 {
   if(node->kind == NODE_BODY)
   {
-    for(i64_t i = 0; i < node->as.body.nodes.len; i++) Iris_SemanticCheckNode(parser, node->as.body.nodes.buff[i]);
+    for(size_t i = 0; i < node->as.body.nodes.len; i++) Iris_SemanticCheckNode(parser, node->as.body.nodes.buff[i]);
   }
   else if(node->kind == NODE_DEF_FN)
   {
     Iris_Node* maybe_ret = null;
     Iris_Type type = {0};
-    for(i64_t i = 0; i < node->as.fn_def.body.nodes.len; i++) Iris_SemanticCheckNode(parser, node->as.fn_def.body.nodes.buff[i]);
+    for(size_t i = 0; i < node->as.fn_def.body.nodes.len; i++) Iris_SemanticCheckNode(parser, node->as.fn_def.body.nodes.buff[i]);
     if(Iris_ArrayAtBack(node->as.fn_def.body.nodes))
     {
       maybe_ret = *Iris_ArrayAtBack(node->as.fn_def.body.nodes);
@@ -106,7 +106,7 @@ static void_t Iris_SemanticCheckNode(Iris_Parser* parser, Iris_Node* node)
     if((!maybe_ret || (maybe_ret && !maybe_ret->as.ret)) && node->as.fn_def.ret_type.kind != TP_VOID)
       Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &node->loc, "return value with type \"%s\" does not match return type \"%s\" of a function \"%.*s\"",
         Iris_ParserTypeKindToString(TP_VOID), Iris_ParserTypeKindToString(node->as.fn_def.ret_type.kind),
-        node->as.fn_def.symbol.len, node->as.fn_def.symbol.buff);
+        Iris_As(i32_t, node->as.fn_def.symbol.len), node->as.fn_def.symbol.buff);
 
     if(maybe_ret)
     {
@@ -114,7 +114,7 @@ static void_t Iris_SemanticCheckNode(Iris_Parser* parser, Iris_Node* node)
       if(type.kind != node->as.fn_def.ret_type.kind)
         Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &node->loc, "return value with type \"%s\" does not match return type \"%s\" of a function \"%.*s\"",
           Iris_ParserTypeKindToString(type.kind), Iris_ParserTypeKindToString(node->as.fn_def.ret_type.kind),
-          node->as.fn_def.symbol.len, node->as.fn_def.symbol.buff);
+          Iris_As(i32_t, node->as.fn_def.symbol.len), node->as.fn_def.symbol.buff);
     }
   } 
   else if(node->kind == NODE_VAR)

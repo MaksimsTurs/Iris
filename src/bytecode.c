@@ -93,7 +93,7 @@ static Iris_AddrMod Iris_BytecodeGetAddrModeForVar(const Iris_VarStmt* var)
 {
   if(var->is_global)       return ADDR_MOD_GM;
   else if(!var->is_global) return ADDR_MOD_SM;
-  Iris_Panic("can not get addressing mode for variable \"%.*s\"", var->symbol.len, var->symbol.ptr);
+  Iris_Panic("can not get addressing mode for variable \"%.*s\"", Iris_As(i32_t, var->symbol.len), var->symbol.buff);
 }
 
 static Iris_Opcode Iris_BytecodeOpTypeToOpcode(Iris_OpKind opr)
@@ -226,7 +226,7 @@ static void_t Iris_JumpAddEntry(Iris_JumpEntryArray* jmps, Iris_JumpEntry* entry
   Iris_ArrayPush(*jmps, *entry);
 }
 
-static void_t Iris_JumpRemoveEntryFrom(Iris_JumpEntryArray* jmps, i64_t index)
+static void_t Iris_JumpRemoveEntryFrom(Iris_JumpEntryArray* jmps, size_t index)
 {
   Iris_JumpEntry tmp = {0};
   if(!jmps->len) return;
@@ -235,14 +235,15 @@ static void_t Iris_JumpRemoveEntryFrom(Iris_JumpEntryArray* jmps, i64_t index)
   jmps->len--;
 }
 
+Iris_Attr(unused)
 static Iris_JumpEntry* Iris_JMPGetFnEntry(Iris_JumpEntryArray* jmps, const Iris_Token* name)
 {
   Iris_JumpEntry* entry = null;
 
-  for(i64_t i = 0; i < jmps->len; i++)
+  for(size_t i = 0; i < jmps->len; i++)
   {
     entry = Iris_ArrayAt(*jmps, i);
-    if(entry->kind == JMP_FN && Iris_StrnCmp(name->ptr, entry->as.fn.def->symbol.ptr, Iris_Max(name->len, entry->as.fn.def->symbol.len))) return entry;
+    if(entry->kind == JMP_FN && Iris_StrnCmp(name->ptr, entry->as.fn.def->symbol.buff, Iris_Max(name->len, entry->as.fn.def->symbol.len))) return entry;
   }
 
   return null;
@@ -256,7 +257,7 @@ static void_t Iris_BytecodeWriteOpcode(Iris_Bytecode* bytecode, Iris_Opcode opco
   bytecode->len += sizeof(Iris_Opcode);
 }
 
-static void_t Iris_BytecodePatchOpcode(Iris_Bytecode* bytecode, i64_t offset, Iris_Opcode opcode)
+static void_t Iris_BytecodePatchOpcode(Iris_Bytecode* bytecode, size_t offset, Iris_Opcode opcode)
 {
   if(bytecode->len >= bytecode->cap) Iris_ArrayRealloc(*bytecode, bytecode->cap * 2);
   if(!bytecode->buff) Iris_Panic("could not expand code buffer");
@@ -278,6 +279,15 @@ static void_t Iris_BytecodeWriteInt64(Iris_Bytecode* bytecode, i64_t num)
   *Iris_As(i64_t*, (bytecode->buff + bytecode->len)) = num;
   bytecode->len += sizeof(num);
 }
+
+static void_t Iris_BytecodeWriteOffset(Iris_Bytecode* bytecode, size_t num)
+{
+  if(bytecode->len >= bytecode->cap) Iris_ArrayRealloc(*bytecode, bytecode->cap * 2);
+  if(!bytecode->buff) Iris_Panic("could not expand code buffer");
+  *Iris_As(size_t*, (bytecode->buff + bytecode->len)) = num;
+  bytecode->len += sizeof(num);
+}
+
 
 Iris_Attr(unused)
 static void_t Iris_BytecodeWriteInt32(Iris_Bytecode* bytecode, i32_t num)
@@ -314,15 +324,15 @@ static void_t Iris_BytecodeWriteFloat64(Iris_Bytecode* bytecode, f64_t num)
   bytecode->len += sizeof(num);
 }
 
-static void_t Iris_BytecodePatchInt64(Iris_Bytecode* bytecode, i64_t offset, i64_t num)
+static void_t Iris_BytecodePatchInt64(Iris_Bytecode* bytecode, size_t offset, size_t num)
 {
   if(offset > bytecode->len) Iris_Panic("can not path \"Int64\" on offset \"%li\", code len is \"%li\"", offset, bytecode->len);
-  *Iris_As(i64_t*, (bytecode->buff + offset)) = num;
+  *Iris_As(size_t*, (bytecode->buff + offset)) = num;
 }
 
-static void_t Iris_BytecodePatchJumps(Iris_Bytecode* bytecode, i64_t jump_offset, bool_t truthy)
+static void_t Iris_BytecodePatchJumps(Iris_Bytecode* bytecode, size_t jump_offset, bool_t truthy)
 {
-  for(i64_t i = 0; i < bytecode->jmps.len; i++)
+  for(size_t i = 0; i < bytecode->jmps.len; i++)
   {
     if(truthy)
     {
@@ -388,7 +398,7 @@ static void_t Iris_BytecodeGenerateExpr(Iris_Bytecode* bytecode, Iris_Node* node
       var = Iris_As(Iris_Node*, node->as.unary.operand)->as.var;
       Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetOpOpcodeForType(node->as.unary.op, node->as.unary.type.kind));
       Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&var));
-      Iris_BytecodeWriteInt64(bytecode, var.offset);
+      Iris_BytecodeWriteOffset(bytecode, var.offset);
     }
     else if(node->as.unary.op == OP_NOT)
     {
@@ -413,7 +423,7 @@ static void_t Iris_BytecodeGenerateExpr(Iris_Bytecode* bytecode, Iris_Node* node
         Iris_BytecodeGenerateExpr(bytecode, node->as.bin.rs);
         Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetMovOpcodeFromType(&var.type));
         Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&var));
-        Iris_BytecodeWriteInt64(bytecode, var.offset);
+        Iris_BytecodeWriteOffset(bytecode, var.offset);
       }
     }
     else if(node->as.bin.op == OP_AND || node->as.bin.op == OP_OR)
@@ -443,10 +453,10 @@ static void_t Iris_BytecodeGenerateExpr(Iris_Bytecode* bytecode, Iris_Node* node
   else if(node->kind == NODE_FN_CALL)
   {
     Iris_JumpEntry* entry = null;
-    entry = Iris_JMPGetFnEntry(&bytecode->jmps, &node->as.fn_call.symbol);
-    for(i64_t i = 0; i < node->as.fn_call.nodes.len; i++) Iris_BytecodeGenerateExpr(bytecode, node->as.fn_call.nodes.buff[i]);
+    // entry = Iris_JMPGetFnEntry(&bytecode->jmps, &node->as.fn_call.symbol);
+    for(size_t i = 0; i < node->as.fn_call.nodes.len; i++) Iris_BytecodeGenerateExpr(bytecode, node->as.fn_call.nodes.buff[i]);
     Iris_BytecodeWriteOpcode(bytecode, OPC_FN_CALL);
-    Iris_BytecodeWriteInt64(bytecode, entry->as.fn.offset);
+    Iris_BytecodeWriteOffset(bytecode, entry->as.fn.offset);
   }
   else if(node->kind == NODE_IDENT)
   {
@@ -454,18 +464,18 @@ static void_t Iris_BytecodeGenerateExpr(Iris_Bytecode* bytecode, Iris_Node* node
     {
       Iris_BytecodeWriteOpcode(bytecode, OPC_LA);
       Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&node->as.var));
-      Iris_BytecodeWriteInt64(bytecode, node->as.var.offset);
+      Iris_BytecodeWriteOffset(bytecode, node->as.var.offset);
     }
     else
     {
       Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetLoadOpcodeFromType(&node->as.var.type));
       Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&node->as.var));
-      Iris_BytecodeWriteInt64(bytecode, node->as.var.offset);
+      Iris_BytecodeWriteOffset(bytecode, node->as.var.offset);
     }
   }
   else if(node->kind == NODE_LIT_ARR)
   {
-    for(i64_t i = 0; i < node->as.lit.as.arr.len; i++) Iris_BytecodeGenerateExpr(bytecode, node->as.lit.as.arr.buff[i]);
+    for(size_t i = 0; i < node->as.lit.as.arr.len; i++) Iris_BytecodeGenerateExpr(bytecode, node->as.lit.as.arr.buff[i]);
   }
   else if(node->kind == NODE_LIT)
   {
@@ -483,6 +493,7 @@ static void_t Iris_BytecodeGenerateExpr(Iris_Bytecode* bytecode, Iris_Node* node
       case TP_I32:
       case TP_I64:
       case TP_PTR:
+      case TP_FN_PTR:
         Iris_BytecodeWriteInt64(bytecode, node->as.lit.as.num.i64);
         break;
       case TP_F32:
@@ -501,7 +512,7 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
 {
   if(node->kind == NODE_BODY)
   {
-    for(i64_t i = 0; i < node->as.body.nodes.len; i++) {
+    for(size_t i = 0; i < node->as.body.nodes.len; i++) {
       Iris_BytecodeGenerateStmt(bytecode, node->as.body.nodes.buff[i]);
       Iris_BytecodeGenerateExpr(bytecode, node->as.body.nodes.buff[i]);
     }
@@ -514,15 +525,15 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
     entry.as.fn.offset = bytecode->len;
     Iris_JumpAddEntry(&bytecode->jmps, &entry);
     Iris_BytecodeWriteOpcode(bytecode, OPC_FN);
-    Iris_BytecodeWriteInt64(bytecode, node->as.fn_def.body.memsize);
-    for(i64_t i = 0; i < node->as.fn_def.args_count; i++)
+    Iris_BytecodeWriteOffset(bytecode, node->as.fn_def.body.memsize);
+    for(size_t i = 0; i < node->as.fn_def.args_count; i++)
     {
       arg = Iris_As(Iris_Node*, node->as.body.nodes.buff[i])->as.var;
       Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetMovOpcodeFromType(&arg.type));
       Iris_BytecodeWriteAddrMod(bytecode, ADDR_MOD_SM);
-      Iris_BytecodeWriteInt64(bytecode, arg.offset);
+      Iris_BytecodeWriteOffset(bytecode, arg.offset);
     }
-    for(i64_t i = 0; i < node->as.fn_def.body.nodes.len; i++) {
+    for(size_t i = 0; i < node->as.fn_def.body.nodes.len; i++) {
       Iris_BytecodeGenerateStmt(bytecode, node->as.fn_def.body.nodes.buff[i]);
       Iris_BytecodeGenerateExpr(bytecode, node->as.fn_def.body.nodes.buff[i]);
     }
@@ -540,12 +551,12 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
       val = Iris_As(Iris_Node*, node->as.var.val);
       if(val->kind == NODE_LIT_ARR)
       {
-        for(i64_t i = 0; i < val->as.lit.as.arr.len; i++)
+        for(size_t i = 0; i < val->as.lit.as.arr.len; i++)
         {
           Iris_BytecodeGenerateExpr(bytecode, val->as.lit.as.arr.buff[i]);
           Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetMovOpcodeFromType(&node->as.var.type));
           Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&node->as.var));
-          Iris_BytecodeWriteInt64(bytecode, node->as.var.offset + (node->as.var.type.size * i));
+          Iris_BytecodeWriteOffset(bytecode, node->as.var.offset + (node->as.var.type.size * i));
         }
       }
       else
@@ -553,7 +564,7 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
         Iris_BytecodeGenerateExpr(bytecode, node->as.var.val);
         Iris_BytecodeWriteOpcode(bytecode, Iris_BytecodeGetMovOpcodeFromType(&node->as.var.type));
         Iris_BytecodeWriteAddrMod(bytecode, Iris_BytecodeGetAddrModeForVar(&node->as.var));
-        Iris_BytecodeWriteInt64(bytecode, node->as.var.offset);
+        Iris_BytecodeWriteOffset(bytecode, node->as.var.offset);
       }
     }
   }
@@ -561,12 +572,12 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
   {
     // TODO: Do condition generation better.
     Iris_IfStmt elif = {0};
-    i64_t jump_offset = 0;
-    i64_t last_jump_offset = 0;
+    size_t jump_offset = 0;
+    size_t last_jump_offset = 0;
     Iris_BytecodeGenerateExpr(bytecode, node->as.branch.cond);
     Iris_BytecodePatchJumps(bytecode, bytecode->len, true);
     if(Iris_As(Iris_Node*, node->as.branch.cond)->kind == NODE_BIN && Iris_BytecodeIsBindingOp(Iris_As(Iris_Node*, node->as.branch.cond)->as.bin.op)) jump_offset = bytecode->len - 12;
-    for(i64_t i = 0; i < node->as.branch.body.nodes.len; i++) {
+    for(size_t i = 0; i < node->as.branch.body.nodes.len; i++) {
       Iris_BytecodeGenerateStmt(bytecode, node->as.branch.body.nodes.buff[i]);
       Iris_BytecodeGenerateExpr(bytecode, node->as.branch.body.nodes.buff[i]);
     }
@@ -583,7 +594,7 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
       Iris_BytecodeWriteInt64(bytecode, -1);
       Iris_BytecodePatchInt64(bytecode, last_jump_offset + 4, bytecode->len);
       elif = Iris_As(Iris_Node*, node->as.branch.next_conds.buff[0])->as.branch;
-      for(i64_t i = 0; i < elif.next_conds.len; i++) {
+      for(size_t i = 0; i < elif.next_conds.len; i++) {
         Iris_BytecodeGenerateStmt(bytecode, elif.next_conds.buff[i]);
         Iris_BytecodeGenerateExpr(bytecode, elif.next_conds.buff[i]);
       }
@@ -593,17 +604,17 @@ static void_t Iris_BytecodeGenerateStmt(Iris_Bytecode* bytecode, Iris_Node* node
   else if(node->kind == NODE_FOR)
   {
     // TODO: Don't work with complex conditions. Do condition generation better.
-    i64_t jump_offset = 0;
+    size_t jump_offset = 0;
     Iris_BytecodeGenerateStmt(bytecode, node->as.loop.init);
     jump_offset = bytecode->len;
     Iris_BytecodeGenerateExpr(bytecode, node->as.loop.cond);
     Iris_BytecodeGenerateExpr(bytecode, node->as.loop.inc);
-    for(i64_t i = 0; i < node->as.loop.body.nodes.len; i++) {
+    for(size_t i = 0; i < node->as.loop.body.nodes.len; i++) {
       Iris_BytecodeGenerateStmt(bytecode, node->as.loop.body.nodes.buff[i]);
       Iris_BytecodeGenerateExpr(bytecode, node->as.loop.body.nodes.buff[i]);
     }
     Iris_BytecodeWriteOpcode(bytecode, OPC_JMP);
-    Iris_BytecodeWriteInt64(bytecode, jump_offset);
+    Iris_BytecodeWriteOffset(bytecode, jump_offset);
     Iris_BytecodePatchJumps(bytecode, bytecode->len, false);
   }
 }
@@ -626,13 +637,13 @@ void_t Iris_BytecodeGenerate(Iris_Bytecode* bytecode)
 void_t Iris_BytecodeDump(const Iris_Bytecode* bytecode)
 {
   ptr_t ip = bytecode->buff;
-  i64_t a = 0;
+  size_t a = 0;
   Iris_Opcode code = 0;
   Iris_AddrMod mod = 0;
 
   printf("Size of bytecode: %li\n", bytecode->len);
 
-  while(ip - (ptr_t)bytecode->buff < bytecode->len)
+  while((Iris_As(i8_t*, ip) - bytecode->buff) < Iris_As(i64_t, bytecode->len))
   {
     code = *(Iris_Opcode*)ip;
     printf("%03li: \e[2m%s\e[0m ", (i8_t*)ip - bytecode->buff, Iris_BytecodeOpcToString(code));
@@ -647,8 +658,8 @@ void_t Iris_BytecodeDump(const Iris_Bytecode* bytecode)
         mod = *(Iris_AddrMod*)ip;
         ip += sizeof(Iris_AddrMod);
         printf("%s", Iris_BytecodeAddrModToString(mod));
-        a = *(i64_t*)ip;
-        ip += sizeof(i64_t);
+        a = *(size_t*)ip;
+        ip += sizeof(size_t);
 
         if(mod == ADDR_MOD_IMSM)    
         {
@@ -676,7 +687,7 @@ void_t Iris_BytecodeDump(const Iris_Bytecode* bytecode)
         }
         else if(mod == ADDR_MOD_SM)
         {
-          printf(" %li\n", *(i64_t*)ip); 
+          printf(" %li\n", *(size_t*)ip); 
         }
         
         if(code == OPC_LOAD08)      ip += 1;
@@ -687,16 +698,16 @@ void_t Iris_BytecodeDump(const Iris_Bytecode* bytecode)
       case OPC_LA:
         mod = *(Iris_AddrMod*)ip;
         ip += sizeof(Iris_AddrMod);
-        printf("%s %li\n", Iris_BytecodeAddrModToString(mod), *(i64_t*)ip);
-        ip += sizeof(i64_t);
+        printf("%s %li\n", Iris_BytecodeAddrModToString(mod), *(size_t*)ip);
+        ip += sizeof(size_t);
         break;
       case OPC_FN:
-        a = *(i64_t*)ip;
+        a = *(size_t*)ip;
         ip += sizeof(a);
         printf("%li\n", a);
         break;
       case OPC_FN_CALL:
-        a = *(i64_t*)ip;
+        a = *(size_t*)ip;
         ip += sizeof(a);
         printf("%li\n", a);
         break;
@@ -707,8 +718,8 @@ void_t Iris_BytecodeDump(const Iris_Bytecode* bytecode)
       case OPC_JMPNE:
       case OPC_JMPLE:
       case OPC_JMPGE:
-        a = *(i64_t*)ip;
-        ip += sizeof(i64_t);
+        a = *(size_t*)ip;
+        ip += sizeof(size_t);
         printf("%li\n", a);
         break;
       case OPC_DEREF08:

@@ -15,7 +15,7 @@ void_t        Iris_ParserParse(Iris* iris, Iris_Module* module);
 void_t        Iris_ParserDestroy(Iris_Module* module);
 void_t        Iris_ParserResolve(Iris* iris);
 void_t        Iris_ParserDump(const Iris_Node* node);
-i64_t         Iris_ParserGetSizeOfFromTypeKind(Iris_TypeKind kind);
+size_t         Iris_ParserGetSizeOfFromTypeKind(Iris_TypeKind kind);
 const char_t* Iris_ParserNodeKindToString(Iris_NodeKind kind);
 const char_t* Iris_ParserOpKindToString(Iris_OpKind kind);
 const char_t* Iris_ParserTypeKindToString(Iris_TypeKind kind);

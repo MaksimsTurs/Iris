@@ -4,11 +4,15 @@
 #include "iris/typedef.h"
 #include "iris/utils.h"
 
+#include <stddef.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <limits.h>
 
 // Lexer specific structures, enums and macros.
 
 typedef enum 
+Iris_Attr(packed)
 {
   TK_UNKNOWN = -1,
   TK_FN,
@@ -71,25 +75,25 @@ typedef enum
 
 typedef struct 
 {
-  i64_t          len;
-  Iris_TokenKind kind;
-  char_t*        ptr;
   Iris_Location  loc;
+  char_t*        ptr;
+  size_t         len;
+  Iris_TokenKind kind;
 } Iris_Token;
 
 typedef struct
 {
   Iris_Token* buff;
-  i64_t       cap;
-  i64_t       len;
-  i64_t       iter;
+  size_t      cap;
+  size_t      len;
+  size_t      iter;
 } Iris_Tokens;
 
 typedef struct 
 {
   char_t      ch;
-  i64_t       row;
-  i64_t       col;
+  size_t      row;
+  size_t      col;
   Iris_Tokens tokens;
 } Iris_Lexer;
 
@@ -99,7 +103,8 @@ typedef struct
 #define Iris_Inf INFINITY
 #define Iris_Nil null
 
-typedef enum 
+typedef enum
+Iris_Attr(packed)
 {
   NODE_UNKNOWN = -1,
   NODE_IMPRT,
@@ -120,6 +125,7 @@ typedef enum
 } Iris_NodeKind;
 
 typedef enum 
+Iris_Attr(packed)
 {
   OP_UNKNOWN = -1,
   OP_PLUS,
@@ -149,6 +155,7 @@ typedef enum
 } Iris_OpKind;
 
 typedef enum
+Iris_Attr(packed)
 {
   TP_UNKNOWN = -1,
   TP_BOOL,
@@ -169,6 +176,7 @@ typedef enum
 } Iris_TypeKind;
 
 typedef enum
+Iris_Attr(packed)
 {
   UNRESOLVED_UNKNONW = -1,
   UNRESOLVED_NAMESPACE,
@@ -178,6 +186,7 @@ typedef enum
 } Iris_UnresolvedKind;
 
 typedef enum
+Iris_Attr(packed)
 {
   IMPRT_UNKNOWN = -1,
   IMPRT_MOD,
@@ -188,28 +197,27 @@ typedef enum
 typedef struct
 {
   Iris_TypeKind kind;
-  i64_t         size;
+  size_t        size;
   union
   {
-    struct Iris_Type*      base;
-    struct Iris_FnDefStmt* fn;
+    ptr_t base;
+    ptr_t fn;
   } as;
 } Iris_Type;
 
 typedef struct
 {
   ptr_t* buff;
-  i64_t  cap;
-  i64_t  len;
+  size_t cap;
+  size_t len;
 } Iris_Nodes;
 
-// This structure is used in struct definition and struct literals.
 typedef struct
 {
   Iris_String symbol;
   Iris_Type   type;
-  i64_t       offset;
   ptr_t       val;
+  size_t      offset;
 } Iris_StrctMember;
 
 typedef struct Iris_Scope
@@ -226,11 +234,12 @@ typedef struct
 
 typedef struct
 {
-  Iris_String        symbol;
+  Iris_String       symbol;
+  size_t            size;
+  // Members.
   Iris_StrctMember* buff;
-  i64_t             cap;
-  i64_t             len;
-  i64_t             size;
+  size_t            cap;
+  size_t            len;
 } Iris_StrctLit;
 
 typedef struct
@@ -262,7 +271,7 @@ typedef struct
 typedef struct 
 {
   Iris_String symbol;
-  Iris_Nodes nodes;
+  Iris_Nodes  nodes;
 } Iris_FnCallExpr;
 
 typedef struct
@@ -281,10 +290,10 @@ typedef struct
 
 typedef struct 
 {
-  ptr_t       val;
   Iris_Type   type;
   Iris_String symbol; 
-  i64_t       offset;
+  ptr_t       val;
+  size_t      offset;
   bool_t      is_global : 1;
 } Iris_VarStmt;
 
@@ -292,7 +301,7 @@ typedef struct
 {
   Iris_Scope scope;
   Iris_Nodes nodes;
-  i64_t      memsize;
+  size_t     memsize;
 } Iris_BodyStmt;
 
 typedef struct
@@ -315,13 +324,13 @@ typedef struct
   Iris_Type     ret_type;
   Iris_String   symbol;
   Iris_BodyStmt body;
-  i64_t         args_count;
+  u8_t          args_count;
 } Iris_FnDefStmt;
 
 typedef struct
 {
   Iris_UnresolvedKind kind;
-  i64_t               index;
+  size_t              index;
 } Iris_Unresolved;
 
 typedef struct 
@@ -362,6 +371,7 @@ typedef struct
 // Module specific structures, enums and macros.
 
 typedef enum
+Iris_Attr(packed)
 {
   EXPRT_SYMBOL_UNKNOWN = -1,
   EXPRT_SYMBOL_MOD,
@@ -381,20 +391,20 @@ typedef struct
 typedef struct
 {
   Iris_ExprtSymbol* buff;
-  i64_t             cap;
-  i64_t             len;
+  size_t            cap;
+  size_t            len;
 } Iris_ExprtSymbols;
 
 typedef struct
 {
-  i64_t* buff;
-  i64_t  cap;
-  i64_t  len;
+  size_t* buff;
+  size_t  cap;
+  size_t  len;
 } Iris_Dependencies;
 
 typedef struct
 {
-  i64_t             id;
+  size_t            id;
   Iris_Source       src;
   Iris_Lexer        lex;
   Iris_Parser       parser;
@@ -405,8 +415,8 @@ typedef struct
 typedef struct
 {
   Iris_Module* buff;
-  i64_t        cap;
-  i64_t        len;
+  size_t       cap;
+  size_t       len;
 } Iris_Modules;
 
 // Compiler specific structures, enums and macros.
@@ -421,6 +431,7 @@ typedef struct
 #define Iris_SetFlag($flags, $flag) ($flags |= (1 << ($flag)))
 
 typedef enum
+Iris_Attr(packed)
 {
   FLAG_UNKNOWN = -1,
   FLAG_PTOKENS,
@@ -443,6 +454,6 @@ typedef struct
 
 i32_t Iris_Compile(char_t** args, i32_t len);
 
-i64_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
+size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
 
 #endif

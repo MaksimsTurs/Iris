@@ -16,8 +16,8 @@
 #define Iris_LexerIsLitNum($lex)        (Iris_LexerIsNumeric($lex) || Iris_LexerIsAlpha($lex) || ($lex).ch == '.')
 #define Iris_LexerIsLitStr($lex)        (($lex).ch == '"')
 
-static const char_t* keywords[] = { "fn", "if", "else", "elif", "for", "ret", "var", "mut", "imprt", "exprt", "strct", null };
-static const char_t* types[]    = { "void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32" , "f64", null };
+static const char_t* const keywords[] = { "fn", "if", "else", "elif", "for", "ret", "var", "mut", "imprt", "exprt", "strct", null };
+static const char_t* const types[]    = { "void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32" , "f64", null };
 
 static Iris_Token* Iris_LexerNewToken(Iris_Module* module, Iris_TokenKind kind)
 {
@@ -43,11 +43,11 @@ static Iris_Token* Iris_LexerNewToken(Iris_Module* module, Iris_TokenKind kind)
 static bool_t Iris_LexerIsKeyword(const Iris_Token* token)
 {
   bool_t is = false;
-  i64_t len = 0;
+  size_t len = 0;
 
-  for(i64_t i = 0; keywords[i]; i++)
+  for(size_t i = 0; keywords[i]; i++)
   {
-    len = (i64_t)strlen(keywords[i]);
+    len = strlen(keywords[i]);
     if(len != token->len) is = false;
     else if(Iris_StrnCmp(keywords[i], token->ptr, Iris_Max(token->len, len))) return true;
   }
@@ -58,11 +58,11 @@ static bool_t Iris_LexerIsKeyword(const Iris_Token* token)
 static bool_t Iris_LexerIsType(const Iris_Token* token)
 {
   bool_t is = false;
-  i64_t len = 0;
+  size_t len = 0;
 
-  for(i64_t i = 0; types[i]; i++)
+  for(size_t i = 0; types[i]; i++)
   {
-    len = (i64_t)strlen(types[i]);
+    len = strlen(types[i]);
     if(len != token->len) is = false;
     else if(Iris_StrnCmp(types[i], token->ptr, Iris_Max(token->len, len))) return true;
   }
@@ -72,7 +72,7 @@ static bool_t Iris_LexerIsType(const Iris_Token* token)
 
 static Iris_TokenKind Iris_LexerGetKeywordKind(const Iris_Token* token)
 {
-  for(i64_t i = 0; keywords[i]; i++)
+  for(size_t i = 0; keywords[i]; i++)
     if(Iris_StrnCmp(keywords[i], token->ptr, token->len)) return Iris_As(Iris_TokenKind, i);
   return TK_UNKNOWN;
 }
@@ -300,16 +300,16 @@ void_t Iris_LexerTokenize(Iris_Module* module)
 
 void_t Iris_LexerDump(const Iris_Module* module)
 {
-  for(i64_t i = 0; i < module->lex.tokens.len; i++) Iris_LexerPrint(Iris_ArrayAt(module->lex.tokens, i));
+  for(size_t i = 0; i < module->lex.tokens.len; i++) Iris_LexerPrint(Iris_ArrayAt(module->lex.tokens, i));
 }
 
 void_t Iris_LexerPrint(const Iris_Token *token)
 {
   printf(
-    "[%04i:%04i]" IRIS_ANSI_DIM" %s " IRIS_ANSI_RES "%.*s\n",
-    (i32_t)token->loc.row, (i32_t)token->loc.col,
+    "[%04li:%04li]" IRIS_ANSI_DIM" %s " IRIS_ANSI_RES "%.*s\n",
+    token->loc.row, token->loc.col,
     Iris_LexerTokenKindToString(token->kind),
-    token->len, token->ptr
+    Iris_As(i32_t, token->len), token->ptr
   );
 }
 
@@ -321,9 +321,9 @@ Iris_Token* Iris_LexerConsumeToken(Iris_Module* module)
   return token;
 }
 
-Iris_Token* Iris_LexerPickToken(Iris_Module* module, i64_t offset)
+Iris_Token* Iris_LexerPickToken(Iris_Module* module, size_t offset)
 {
-  const i64_t index = module->lex.tokens.iter + offset;
+  const size_t index = module->lex.tokens.iter + offset;
   Iris_Token* token = null;
   if(index >= module->lex.tokens.len) return Iris_ArrayAt(module->lex.tokens, module->lex.tokens.len);
   token = Iris_ArrayAt(module->lex.tokens, index);

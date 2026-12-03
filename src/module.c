@@ -1,10 +1,10 @@
 #include "iris/module.h"
 
-static i64_t Iris_ModuleIsLoaded(const Iris* iris, const Iris_String* path)
+static size_t Iris_ModuleIsLoaded(const Iris* iris, const Iris_String* path)
 {
   Iris_Module module = {0};
 
-  for(i64_t i = 0; i < iris->modules.len; i++)
+  for(size_t i = 0; i < iris->modules.len; i++)
   {
     module = iris->modules.buff[i];
     if(Iris_StrnCmp(module.src.path.buff, path->buff, Iris_Max(module.src.path.len, path->len))) return i;
@@ -22,7 +22,7 @@ static Iris_String Iris_ModuleNewPath(Iris* iris, const Iris_String* path, bool_
   // TODO: Maybe write custom getcwd that returns the size of cwd, so we don't need to do extra strlen call.
   if(!getcwd(buff, IRIS_MODULE_PATH_BUFF_SIZE)) Iris_Panic("could not get current working directory");
 
-  full_path.cap += path->len + (strlen(buff) - 1);
+  full_path.cap += path->len + Iris_As(size_t, strlen(buff) - 1);
 
   if(!Iris_IsValidFile(path->buff, path->len))
   {
@@ -35,7 +35,7 @@ static Iris_String Iris_ModuleNewPath(Iris* iris, const Iris_String* path, bool_
       full_path.cap += sizeof(IRIS_EXTENSION) - 1;
   }
 
-  if(full_path.cap > IRIS_MODULE_PATH_BUFF_SIZE) Iris_Panic("path to the module is to long, max supported length is %lli", IRIS_MODULE_PATH_BUFF_SIZE);
+  if(full_path.cap > IRIS_MODULE_PATH_BUFF_SIZE) Iris_Panic("path to the module is to long, max supported length is %i", IRIS_MODULE_PATH_BUFF_SIZE);
   
   full_path.buff = Iris_ArenaAlloc(iris->mem, full_path.cap);
   if(!full_path.buff) Iris_Panic("could not allocate path buffer");
@@ -63,13 +63,13 @@ void_t Iris_ModuleNew(Iris* iris, const Iris_String* path, Iris_Module* module)
   if(!module->exprts.buff) Iris_Panic("could not allocate export table buffer");
 }
 
-i64_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path)
+size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path)
 {
   Iris_Node* root = null;
   Iris_Node* imprt = null;
   Iris_Module module = {0};
   Iris_String full_path = Iris_ModuleNewPath(iris, path, kind != IMPRT_MOD);
-  i64_t dep = 0;
+  size_t dep = 0;
 
   if((module.id = Iris_ModuleIsLoaded(iris, &full_path)) == IRIS_MODULE_INVALID_ID)
   {
@@ -89,7 +89,7 @@ i64_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path)
 
     root = module.parser.root;
     
-    for(i64_t i = 0; i < root->as.body.nodes.len; i++)
+    for(size_t i = 0; i < root->as.body.nodes.len; i++)
     {
       imprt = root->as.body.nodes.buff[i];
       if(imprt->kind != NODE_IMPRT) break;

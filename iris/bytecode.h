@@ -7,6 +7,7 @@
 #include "iris/mem.h"
 #include "iris/typedef.h"
 
+#include <stddef.h>
 #include <stdio.h>
 
 #define IRIS_BYTECODE_DEF_CODE_CAP         256
@@ -20,14 +21,14 @@ typedef enum
 
 typedef struct 
 {
-  i64_t  offset;
+  size_t offset;
   bool_t is_truthy : 1;
 } Iris_JumpCond;
 
 typedef struct
 {
   Iris_FnDefStmt* def;
-  i64_t           offset;
+  size_t          offset;
 } Iris_JumpFn;
 
 typedef struct
@@ -43,18 +44,18 @@ typedef struct
 typedef struct
 {
   Iris_JumpEntry* buff;
-  i64_t           cap;
-  i64_t           len;
+  size_t          cap;
+  size_t          len;
 } Iris_JumpEntryArray;
 
 typedef struct 
 {
-  i64_t               main_offset;
+  size_t              main_offset;
   Iris_Node*          root;
   Iris_JumpEntryArray jmps;
   i8_t*               buff;
-  i64_t               cap;
-  i64_t               len;
+  size_t              cap;
+  size_t              len;
 } Iris_Bytecode;
 
 void_t Iris_BytecodeNew(Iris_Bytecode* bytecode, Iris_Parser* parser);
