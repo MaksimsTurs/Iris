@@ -21,6 +21,7 @@ COBJS	 	:= ./bin/objs/main.o \
 					 ./bin/objs/parser.o \
 					 ./bin/objs/semantic.o \
 					 ./bin/objs/bytecode.o \
+					 ./bin/objs/module.o \
 					 ./bin/objs/vm.o
 CLIBS		:=
 
