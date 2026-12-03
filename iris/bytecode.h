@@ -1,9 +1,8 @@
 #ifndef H_IRIS_BYTECODE
 #define H_IRIS_BYTECODE
 
-#include "iris/iris.h"
-#include "iris/parser.h"
 #include "iris/opcodes.h"
+#include "iris/iris.h"
 #include "iris/mem.h"
 #include "iris/typedef.h"
 
