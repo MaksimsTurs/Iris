@@ -6,8 +6,6 @@
 #include "iris/mem.h"
 #include "iris/typedef.h"
 
-#include <float.h>
-
 #define IRIS_PARSER_DEF_ARR_CAP 8
 
 void_t        Iris_ParserNew(Iris_Module* module);
