@@ -1,36 +1,41 @@
-EXE			:= irisc
-CC		 	:= clang
-CFLAGS 	:= -Wfloat-equal \
-				 	 -Wunreachable-code \
-				 	 -Wstrict-prototypes \
-				 	 -Wswitch-default \
-				 	 -Wswitch-enum \
-				 	 -Wextra \
-					 -Winline \
-				 	 -Wall \
-				 	 -Wshadow \
-				 	 -Wundef \
-				 	 -Wconversion
-CFLAGS	+= -I.
-CFLAGS 	+= -march=native -mtune=native
-COBJS	 	:= ./bin/objs/main.o \
-					 ./bin/objs/iris.o \
-					 ./bin/objs/mem.o \
-					 ./bin/objs/utils.o \
-					 ./bin/objs/lexer.o \
-					 ./bin/objs/parser.o \
-					 ./bin/objs/semantic.o \
-					 ./bin/objs/bytecode.o \
-					 ./bin/objs/module.o \
-					 ./bin/objs/vm.o
-CLIBS		:=
+EXE		 := irisc
+CC		 := clang
+Type	 ?= Debug
+
+CFLAGS := -Wextra
+CFLAGS += -Wall
+CFLAGS += -Wfloat-equal
+CFLAGS += -Wunreachable-code
+CFLAGS += -Wstrict-prototypes
+CFLAGS += -Wswitch-default
+CFLAGS += -Wswitch-enum
+CFLAGS += -Winline
+CFLAGS += -Wshadow
+CFLAGS += -Wundef
+CFLAGS += -Wconversion
+CFLAGS += -I.
+CFLAGS += -march=native -mtune=native
+
+COBJS	:= ./bin/objs/main.o
+COBJS	+= ./bin/objs/iris.o
+COBJS	+= ./bin/objs/mem.o
+COBJS	+= ./bin/objs/utils.o
+COBJS	+= ./bin/objs/lexer.o
+COBJS	+= ./bin/objs/parser.o
+COBJS	+= ./bin/objs/semantic.o
+COBJS	+= ./bin/objs/bytecode.o
+COBJS	+= ./bin/objs/module.o
+COBJS	+= ./bin/objs/vm.o
+
+CLIBS	:=
 
 ifeq ($(Type), Debug)
 	CFLAGS += -O0 -ggdb
 	# CFLAGS += -fsanitize=address
 	# CFLAGS += -fsanitize=undefined
-else ($(Type), Release)
-	CFLAGS += -O2 -flto=full -fomit-frame-pointer -fstrict-aliasing -funroll-loops -fvectorize -fvisibility=hidden -fno-plt -fno-semantic-interposition -fno-math-errno
+else ifeq ($(Type), Release)
+	CFLAGS += -O2 -flto=full 
+	CFLAGS += -fomit-frame-pointer -fstrict-aliasing -funroll-loops -fvectorize -fvisibility=hidden -fno-plt -fno-semantic-interposition -fno-math-errno
 endif
 
 all: cleanup make_dirs make_irisc
@@ -42,9 +47,6 @@ cleanup:
 make_dirs:
 	mkdir bin -p
 	mkdir bin/objs -p
-
-make_std:
-	cd std && make && cd ..
 
 make_irisc: $(COBJS)
 	$(CC) $(CFLAGS) $(COBJS) -o $(EXE) $(CLIBS)
