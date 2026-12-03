@@ -4,14 +4,8 @@
 #include "iris/iris.h"
 #include "iris/lexer.h"
 #include "iris/parser.h"
-#include "iris/mem.h"
-#include "iris/typedef.h"
-#include "iris/utils.h"
 
 #include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 #include <limits.h>
 
