@@ -217,7 +217,7 @@ static Iris_String Iris_ParserTokenToImprtName(Iris* iris, Iris_Token* token)
   char_t* tmp = token->ptr;
   size_t i = 0;
 
-  for(i = token->len; tmp[i] != '/' && i >= 0; i--);
+  for(i = token->len; tmp[i] != '/' && i != 0; i--);
   i = Iris_Max(i, 0);
   if(tmp[i] == '/') i++;
 
@@ -341,7 +341,7 @@ static Iris_Node* Iris_ParserNewVarStmtString(Iris_Arena* arena, Iris_Location* 
   node->as.var.symbol = *name;
   node->as.var.offset = 0;
   node->as.var.val = null;
-  node->as.var.is_global = is_global;
+  node->as.var.is_global = !!is_global;
   
   if(type) node->as.var.type = *type;
 
@@ -355,7 +355,7 @@ static Iris_Node* Iris_ParserNewVarStmt(Iris_Arena* arena, Iris_Token* name, Iri
   node->as.var.symbol = Iris_ParserTokenToString(arena, name);
   node->as.var.offset = offset;
   node->as.var.val = null;
-  node->as.var.is_global = is_global;
+  node->as.var.is_global = !!is_global;
   
   if(type) node->as.var.type = *type;
 
@@ -1069,7 +1069,7 @@ static void_t Iris_ParserResolveNode(Iris* iris, Iris_Module* module, Iris_Node*
 
 void_t Iris_ParserResolve(Iris* iris)
 {
-  for(size_t i = iris->modules.len - 1; i >= 0; i--) 
+  for(size_t i = iris->modules.len - 1; i != 0; i--) 
     Iris_ParserResolveNode(iris, &iris->modules.buff[i], iris->modules.buff[i].parser.root); 
 }
 
