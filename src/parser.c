@@ -185,8 +185,8 @@ static char_t* Iris_ParserTKLToString(const Iris_TokenKind* kinds)
   {
     if(i > 0)
     {
-      strncpy(message + offset, " or ", 5);
-      offset += 5;
+      strncpy(message + offset, " or ", 4);
+      offset += 4;
     }
    
     message[offset++] = '"';
