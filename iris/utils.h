@@ -28,13 +28,12 @@
 #define Iris_IsSomeToken($token, $word)     Iris_StrnCmp(($token)->ptr, $word, Iris_Max(($token)->len, sizeof($word) - 1))
 #define Iris_IsSomeWord($buff, $len, $word) Iris_StrnCmp($buff, $word, Iris_Max($len, sizeof($word) - 1))
 #define Iris_HasPrefix($buff, $prefix)      Iris_StrnCmp($buff, $prefix, sizeof($prefix) - 1)
-#define Iris_Diagnostic($type, $sufix, $loc, ...) do {              \
-  printf($type "[" $sufix "]" IRIS_ANSI_RES);                       \
-  printf("[%.*s:%li:%li]: ",                                      \
-    (i32_t)($loc)->path.len, ($loc)->path.buff, ($loc)->row, ($loc)->col); \
-  printf(__VA_ARGS__);                                              \
-  printf("!\n");                                                    \
-  exit(-1);                                                         \
+#define Iris_Diagnostic($type, $sufix, $loc, ...) do {                                              \
+  printf($type "[" $sufix "]" IRIS_ANSI_RES);                                                       \
+  printf("[%.*s:%li:%li]: ", (i32_t)($loc)->path.len, ($loc)->path.buff, ($loc)->row, ($loc)->col); \
+  printf(__VA_ARGS__);                                                                              \
+  printf("!\n");                                                                                    \
+  exit(-1);                                                                                         \
 } while(false)
 
 typedef struct
