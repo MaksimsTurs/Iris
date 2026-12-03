@@ -1,7 +1,6 @@
 #ifndef H_IRIS_VM
 #define H_IRIS_VM
 
-#include "iris/lexer.h"
 #include "iris/bytecode.h"
 #include "iris/mem.h"
 #include "iris/typedef.h"
