@@ -2,14 +2,6 @@
 #define H_IRIS_LEX
 
 #include "iris/module.h"
-#include "iris/mem.h"
-#include "iris/utils.h"
-#include "iris/typedef.h"
-
-#include <stddef.h>
-#include <stdio.h>
-
-// TODO: Separate import kind and import path into two tokens.
 
 #define IRIS_LEXER_DEF_TOKENS_CAP 32
 
