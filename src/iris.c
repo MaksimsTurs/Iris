@@ -2,7 +2,7 @@
 #include "iris/lexer.h"
 #include "iris/parser.h"
 
-#define IRIS_VERSION "0.0.0-alpha"
+#define IRIS_VERSION "0.1.0-alpha"
 
 #define Iris_PrintVersion()   printf(IRIS_ANSI_DIM "Iris version: " IRIS_ANSI_RES IRIS_VERSION"\n")
 #define Iris_PrintMainUsage() do {                                          \
