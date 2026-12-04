@@ -1,5 +1,8 @@
 #include "iris/parser.h"
 #include "iris/iris.h"
+#include "iris/lexer.h"
+#include "iris/typedef.h"
+#include "iris/utils.h"
 
 static Iris_Node* Iris_ParserParseStmtOrExpr(Iris* iris, Iris_Module* module);
 static Iris_Node* Iris_ParserParseBinExpr(Iris* iris, Iris_Module* module, Iris_Scope* scope, i8_t min_bp);
@@ -334,6 +337,15 @@ static Iris_Node* Iris_ParserNewFnDefStmt(Iris_Arena* arena, Iris_Token* name, I
   return node;
 }
 
+static Iris_Node* Iris_ParserNewNativeStmt(Iris_Arena* arena, Iris_Location* loc, Iris_Token* path)
+{
+  Iris_Node* node = Iris_ParserNewNode(arena, loc, NODE_FOREIGN);
+  node->as.foreign.path = Iris_ParserTokenToString(arena, path);
+  Iris_ArrayNew(node->as.foreign.nodes, IRIS_PARSER_DEF_ARR_CAP);
+  if(!node->as.foreign.nodes.buff) Iris_Panic("could not allocate memory for nodes buffer");
+  return node;
+}
+
 static Iris_Node* Iris_ParserNewVarStmtString(Iris_Arena* arena, Iris_Location* loc, Iris_String* name, Iris_Type* type, bool_t is_global)
 {
   Iris_Node* node = Iris_ParserNewNode(arena, loc, NODE_VAR);
@@ -356,7 +368,6 @@ static Iris_Node* Iris_ParserNewVarStmt(Iris_Arena* arena, Iris_Token* name, Iri
   node->as.var.offset = offset;
   node->as.var.val = null;
   node->as.var.is_global = !!is_global;
-  
   if(type) node->as.var.type = *type;
 
   return node;
@@ -719,10 +730,10 @@ static void_t Iris_ParserParseFnDefStmtArgs(Iris* iris, Iris_Module* module)
   while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RPAR)))
   {
     module->parser.ctx.fn->args_count++;
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+    token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
     Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
     type = Iris_ParserParseType(iris, module);
-    arg = Iris_ParserNewVarStmt(iris->mem, token, &type, module->parser.ctx.fn->body.memsize, false);
+    arg = Iris_ParserNewVarStmt(iris->mem, token, &type, 0, false);
     module->parser.ctx.fn->body.memsize += type.size;
     Iris_ParserNodesPush(&module->parser.ctx.local->nodes, arg);
     Iris_ParserNodesPush(&module->parser.ctx.local->scope.nodes, arg);
@@ -766,7 +777,10 @@ static Iris_Node* Iris_ParserParseFnDefStmt(Iris* iris, Iris_Module* module)
   ctx.local = &node->as.fn_def.body;
   ctx = Iris_ParserSwitchCtx(module, &ctx);
   Iris_ParserParseFnDefStmtArgs(iris, module);
-  Iris_ParserParseFnDefStmtBody(iris, module);
+  if(Iris_LexerPickToken(module, 0)->kind == TK_SEMI)
+    Iris_LexerConsumeToken(module);
+  else
+    Iris_ParserParseFnDefStmtBody(iris, module);
   Iris_ParserRestoreCtx(module, &ctx);
 
   return node;
@@ -931,6 +945,26 @@ static Iris_Node* Iris_ParserParseExprtStmt(Iris* iris, Iris_Module* module)
   return node;
 }
 
+static Iris_Node* Iris_ParserParseNativeStmt(Iris* iris, Iris_Module* module)
+{
+  Iris_Token* token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_FOREIGN));
+  Iris_Node* node = null;
+  Iris_Node* child = null;
+
+  token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+  node = Iris_ParserNewNativeStmt(iris->mem, &token->loc, token);
+  Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LBRACE));
+  while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RBRACE)))
+  {
+    child = Iris_ParserParseStmtOrExpr(iris, module);
+    Iris_ParserNodesPush(&module->parser.ctx.global->scope.nodes, child);
+    Iris_ParserNodesPush(&node->as.foreign.nodes, child);
+  }
+  Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RBRACE));
+
+  return node;
+}
+
 static Iris_Node* Iris_ParserParseStmtOrExpr(Iris* iris, Iris_Module* module)
 {
   Iris_Token* token = Iris_LexerPickToken(module, 0);
@@ -940,6 +974,8 @@ static Iris_Node* Iris_ParserParseStmtOrExpr(Iris* iris, Iris_Module* module)
     node = Iris_ParserParseImprtStmt(iris, module);
   else if(Iris_ParserIs(token, TK_EXPRT))
     return Iris_ParserParseExprtStmt(iris, module);
+  else if(Iris_ParserIs(token, TK_FOREIGN))
+    return Iris_ParserParseNativeStmt(iris, module);
   else if(Iris_ParserIs(token, TK_FN))
     return Iris_ParserParseFnDefStmt(iris, module);
   else if(Iris_ParserIs(token, TK_IF) || Iris_ParserIs(token, TK_ELIF) || Iris_ParserIs(token, TK_ELSE))
@@ -1267,6 +1303,11 @@ void_t Iris_ParserDump(const Iris_Node* node)
         depth -= depth_step;
       }
     } break;
+    case NODE_FOREIGN:
+    {
+      printf("%.*s\n", Iris_As(i32_t, node->as.foreign.path.len), node->as.foreign.path.buff);
+      for(size_t i = 0; i < node->as.foreign.nodes.len; i++) Iris_ParserDump(node->as.foreign.nodes.buff[i]);
+    } break;
     case NODE_LIT_STRCT:
     case NODE_UNKNOWN:
     default:
@@ -1280,6 +1321,7 @@ const char_t* Iris_ParserNodeKindToString(Iris_NodeKind kind)
   {
     case NODE_IMPRT:         return "Imprt";
     case NODE_BODY:          return "Body";
+    case NODE_FOREIGN:       return "Foreign";
     case NODE_DEF_FN:        return "DefFn";
     case NODE_VAR:           return "Var";
     case NODE_RET:           return "Ret";

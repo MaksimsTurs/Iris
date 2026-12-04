@@ -1,4 +1,5 @@
 #include "iris/module.h"
+#include "iris/lexer.h"
 
 static size_t Iris_ModuleIsLoaded(const Iris* iris, const Iris_String* path)
 {

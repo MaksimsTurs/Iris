@@ -99,6 +99,6 @@ i32_t Iris_Compile(char_t** args, i32_t len)
     for(size_t i = 0; i < iris.modules.len; i++)
       Iris_ParserDump(iris.modules.buff[i].parser.root);
   }
-  
+
   return 0;
 }

@@ -20,6 +20,7 @@ Iris_Attr(packed)
   TK_MUT,
   TK_IMPRT,
   TK_EXPRT,
+  TK_FOREIGN,
   TK_STRCT,
   // Literals
   TK_LIT_NAN,
@@ -110,6 +111,7 @@ Iris_Attr(packed)
   NODE_IF,
   NODE_FOR,
   NODE_MEMBER_ACCESS,
+  NODE_FOREIGN,
   NODE_BIN,
   NODE_UNARY,
   NODE_FN_CALL,
@@ -283,6 +285,12 @@ typedef struct
   ptr_t          var;
 } Iris_ImprtStmt;
 
+typedef struct
+{
+  Iris_Nodes  nodes;
+  Iris_String path;
+} Iris_ForeignStmt;
+
 typedef struct 
 {
   Iris_Type   type;
@@ -344,6 +352,7 @@ typedef struct
     Iris_BodyStmt         body;
     Iris_FnDefStmt        fn_def;
     Iris_VarStmt          var;
+    Iris_ForeignStmt      foreign;
     Iris_IfStmt           branch;
     Iris_ForStmt          loop;
     ptr_t                 ret;
@@ -377,6 +386,7 @@ typedef struct
 {
   Iris_ExprtSymbolKind kind;
   Iris_String          symbol;
+  Iris_Type            type;
   union
   {
     Iris_Node* node;
