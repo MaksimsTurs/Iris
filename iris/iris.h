@@ -5,6 +5,7 @@
 #include "iris/utils.h"
 
 // Lexer specific structures, enums and macros.
+
 typedef enum 
 Iris_Attr(packed)
 {
@@ -92,6 +93,7 @@ typedef struct
 } Iris_Lexer;
 
 // Parser specific structures, enums and macros.
+
 typedef enum
 Iris_Attr(packed)
 {
@@ -322,6 +324,7 @@ typedef struct
 } Iris_Parser;
 
 // Module specific structures, enums and macros.
+
 typedef enum
 Iris_Attr(packed)
 {
@@ -368,16 +371,24 @@ typedef struct
   size_t       len;
 } Iris_Modules;
 
+// Codegen specific structures, enums and macros.
+
+typedef struct
+{
+  FILE* out;
+} Iris_Codegen;
+
 // Compiler specific structures, enums and macros.
 
 #define IRIS_DLL_EXTENSION  "so"
 #define IRIS_EXTENSION      "iris"
 
-#define IRIS_DEF_ARENA_SIZE  512
-#define IRIS_DEF_MODULES_CAP 2
+#define IRIS_DEF_ARENA_SIZE 512
+#define IRIS_DEF_ARRAY_CAP  2
 
-#define Iris_HasFlag($flags, $flag) (($flags & (1 << ($flag))))
+#define Iris_HasFlag($flags, $flag) ($flags & (1 << ($flag)))
 #define Iris_SetFlag($flags, $flag) ($flags |= (1 << ($flag)))
+#define Iris_HasTarget($flags) (Iris_HasFlag($flags, TARGET_LINUX_X86_64) || Iris_HasFlag($flags, TARGET_WIN_X86_64))
 
 typedef enum
 Iris_Attr(packed)
@@ -387,6 +398,7 @@ Iris_Attr(packed)
   FLAG_PAST,
   FLAG_PCODE,
   TARGET_LINUX_X86_64,
+  TARGET_WIN_X86_64,
 } Iris_Flags;
 
 typedef struct
@@ -413,11 +425,9 @@ typedef struct
 {
   Iris_Arena*          mem;
   Iris_Modules         modules;
-  Iris_Opts            opt;
   Iris_NativeLibraries libs;
-  Iris_String          cmd_qbe;
-  Iris_String          cmd_as;
-  Iris_String          cmd_linker;
+  Iris_Opts            opt;
+  Iris_Codegen         codegen;
 } Iris;
 
 i32_t Iris_Compile(char_t** args, i32_t len);
