@@ -75,13 +75,13 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
     }
     else if(Iris_IsValidFile(args[i], arg_len))
     {
-      iris->opt.path = Iris_StringNew(args[i]);
+      iris->opt.inp = Iris_StringNew(args[i]);
     }
     else
       Iris_Panic("unknown argument \"%s\"", args[i]);
   }
 
-  if(!iris->opt.path.buff) Iris_Panic("input file was not provided");
+  if(!iris->opt.inp.buff) Iris_Panic("input file was not provided");
 
   return true;
 }
@@ -129,7 +129,7 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   if(!Iris_CollectOpts(&iris, args, len)) return 0;
  
   Iris_New(&iris);
-  Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.path);
+  Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.inp);
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
   {

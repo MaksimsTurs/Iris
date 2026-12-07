@@ -404,7 +404,7 @@ typedef struct
 
 typedef struct
 {
-  Iris_String path;
+  Iris_String inp;
   Iris_String out;
   i64_t       flags;
 } Iris_Opts;
