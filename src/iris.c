@@ -19,16 +19,16 @@ static const char_t* g_target_names[] = { "Linux-x86_64", null };
   Iris_PrintSection("Usage");                                               \
   Iris_PrintText("irisc");                                                  \
   Iris_PrintText("irisc <help | version>");                                 \
-  Iris_PrintText("irisc <filepath> [...<option> <value>]");                 \
+  Iris_PrintText("irisc <inputfile> [...<option> <value>]");                \
   Iris_PrintSection("Printing Options");                                    \
-  Iris_PrintOption("usage",     "Prints this usage text.");                 \
-  Iris_PrintOption("version",   "Prints version of compiler.");             \
-  Iris_PrintOption("ptargets",  "Prints supported architectures.");         \
-  Iris_PrintOption("ptokens",   "Prints generated tokens.");                \
-  Iris_PrintOption("past",      "Prints generated abstract syntax tree.");  \
-  Iris_PrintOption("pcode",     "Prints generated code.");                  \
+  Iris_PrintOption("usage",     "Print this usage text.");                  \
+  Iris_PrintOption("version",   "Print version of the compiler.");          \
+  Iris_PrintOption("targets",   "Print supported architectures.");          \
+  Iris_PrintOption("tokens",    "Print generated tokens.");                 \
+  Iris_PrintOption("ast",       "Print generated ast.");                    \
+  Iris_PrintOption("code",      "Print generated code.");                   \
   Iris_PrintSection("Build Options");                                       \
-  Iris_PrintOption("out",       "Set the name of output file.");            \
+  Iris_PrintOption("out",       "Set name of the programm.");               \
 } while(0)
 #define Iris_PrintTargets() for(size_t $i = 0; g_target_names[$i]; $i++) Iris_PrintText(g_target_names[$i])
 
@@ -56,21 +56,21 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
       Iris_PrintVersion();
       return false;
     }
-    else if(Iris_IsSomeWord(args[i], arg_len, "ptargets"))
+    else if(Iris_IsSomeWord(args[i], arg_len, "targets"))
     {
       Iris_PrintTargets();
       return false;
     }
-    else if(Iris_IsSomeWord(args[i], arg_len, "ptokens"))
+    else if(Iris_IsSomeWord(args[i], arg_len, "tokens"))
       Iris_SetFlag(iris->opt.flags, FLAG_PTOKENS);
-    else if(Iris_IsSomeWord(args[i], arg_len, "past"))
+    else if(Iris_IsSomeWord(args[i], arg_len, "ast"))
       Iris_SetFlag(iris->opt.flags, FLAG_PAST);
-    else if(Iris_IsSomeWord(args[i], arg_len, "pcode"))
+    else if(Iris_IsSomeWord(args[i], arg_len, "code"))
       Iris_SetFlag(iris->opt.flags, FLAG_PCODE);
     else if(Iris_IsSomeWord(args[i], arg_len, "out"))
     {
       i++;
-      if(i + 1 > len) Iris_Panic("\"out\" flag was passed, but value not");
+      if(i + 1 > len) Iris_Panic("\"out\" option was passed, but value not");
       iris->opt.out = Iris_StringNew(args[i]);
     }
     else if(Iris_IsValidFile(args[i], arg_len))
@@ -78,7 +78,7 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
       iris->opt.inp = Iris_StringNew(args[i]);
     }
     else
-      Iris_Panic("unknown argument \"%s\"", args[i]);
+      Iris_Panic("unknown option \"%s\"", args[i]);
   }
 
   if(!iris->opt.inp.buff) Iris_Panic("input file was not provided");
