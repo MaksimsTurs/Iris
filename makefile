@@ -1,5 +1,5 @@
-EXE		 := irisc
-CC		 := clang
+EXE    := irisc
+CC		 := gcc
 Type	 ?= Debug
 
 CFLAGS := -std=c99
@@ -17,16 +17,15 @@ CFLAGS += -Wconversion
 CFLAGS += -I.
 CFLAGS += -march=native -mtune=native
 
-COBJS	:= ./bin/objs/main.o
-COBJS	+= ./bin/objs/iris.o
-COBJS	+= ./bin/objs/mem.o
-COBJS	+= ./bin/objs/utils.o
-COBJS	+= ./bin/objs/lexer.o
-COBJS	+= ./bin/objs/parser.o
-COBJS	+= ./bin/objs/semantic.o
-COBJS	+= ./bin/objs/bytecode.o
-COBJS	+= ./bin/objs/module.o
-COBJS	+= ./bin/objs/vm.o
+COBJS	:= bin/objs/main.o
+COBJS	+= bin/objs/iris.o
+COBJS	+= bin/objs/mem.o
+COBJS	+= bin/objs/utils.o
+COBJS	+= bin/objs/lexer.o
+COBJS	+= bin/objs/parser.o
+COBJS	+= bin/objs/semantic.o
+COBJS	+= bin/objs/codegen.o
+COBJS	+= bin/objs/module.o
 
 CLIBS	:=
 
@@ -39,15 +38,8 @@ else ifeq ($(Type), Release)
 	CFLAGS += -fomit-frame-pointer -fstrict-aliasing -funroll-loops -fvectorize -fvisibility=hidden -fno-plt -fno-semantic-interposition -fno-math-errno
 endif
 
-all: cleanup make_dirs make_irisc
-
-cleanup:
-	rm -rf bin
-	rm -rf bin/irisc
-
-make_dirs:
-	mkdir bin -p
-	mkdir bin/objs -p
+.PHONY: all
+all: make_dirs make_qbe make_irisc
 
 make_irisc: $(COBJS)
 	$(CC) $(CFLAGS) $(COBJS) -o $(EXE) $(CLIBS)
@@ -55,6 +47,19 @@ make_irisc: $(COBJS)
 ifeq ($(Type), Release)
 	strip --strip-all bin/irisc
 endif
+
+make_qbe:
+	cd deps/qbe && make -j8 && cd ../..
+	cd deps/qbe && make clean && cd ../..
+	mv deps/qbe/qbe bin/qbe
+
+make_dirs:
+	mkdir bin -p
+	mkdir bin/objs -p
+
+cleanup:
+	rm -rf bin
+	rm -rf bin/irisc
 
 bin/objs/%.o: src/%.c
 	$(CC) $(CFLAGS) -c $< -o $@

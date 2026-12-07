@@ -5,7 +5,6 @@
 #include "iris/utils.h"
 
 // Lexer specific structures, enums and macros.
-
 typedef enum 
 Iris_Attr(packed)
 {
@@ -20,7 +19,6 @@ Iris_Attr(packed)
   TK_MUT,
   TK_IMPRT,
   TK_EXPRT,
-  TK_FOREIGN,
   TK_STRCT,
   // Literals
   TK_LIT_NAN,
@@ -94,24 +92,19 @@ typedef struct
 } Iris_Lexer;
 
 // Parser specific structures, enums and macros.
-
-#define Iris_Nan NAN
-#define Iris_Inf INFINITY
-#define Iris_Nil null
-
 typedef enum
 Iris_Attr(packed)
 {
   NODE_UNKNOWN = -1,
-  NODE_IMPRT,
   NODE_BODY,
+  NODE_DEF_STRCT,
   NODE_DEF_FN,
   NODE_VAR,
   NODE_RET,
   NODE_IF,
   NODE_FOR,
+  NODE_INDEX_ACCESS,
   NODE_MEMBER_ACCESS,
-  NODE_FOREIGN,
   NODE_BIN,
   NODE_UNARY,
   NODE_FN_CALL,
@@ -157,48 +150,27 @@ Iris_Attr(packed)
   TP_UNKNOWN = -1,
   TP_BOOL,
   TP_I8,
-  TP_U8,
   TP_I16,
-  TP_U16,
   TP_I32,
-  TP_U32,
   TP_I64,
-  TP_U64,
+  TP_PTR,
+  TP_FN_PTR,
   TP_F32,
   TP_F64,
   TP_STRCT,
   TP_VOID,
-  TP_PTR,
-  TP_FN_PTR,
 } Iris_TypeKind;
-
-typedef enum
-Iris_Attr(packed)
-{
-  UNRESOLVED_UNKNONW = -1,
-  UNRESOLVED_NAMESPACE,
-  UNRESOLVED_TYPE,
-  UNRESOLVED_SYMBOL,
-  UNRESOLVED_ACCESS
-} Iris_UnresolvedKind;
-
-typedef enum
-Iris_Attr(packed)
-{
-  IMPRT_UNKNOWN = -1,
-  IMPRT_MOD,
-  IMPRT_STD,
-  IMPRT_LIB
-} Iris_ImprtKind;
 
 typedef struct
 {
   Iris_TypeKind kind;
   size_t        size;
+  bool_t        is_signed:1;
   union
   {
     ptr_t base;
     ptr_t fn;
+    ptr_t strct;
   } as;
 } Iris_Type;
 
@@ -213,40 +185,25 @@ typedef struct
 {
   Iris_String symbol;
   Iris_Type   type;
-  ptr_t       val;
   size_t      offset;
+  ptr_t       val;
 } Iris_StrctMember;
 
-typedef struct Iris_Scope
-{
-  struct Iris_Scope* parent;
-  Iris_Nodes         nodes;
-} Iris_Scope;
-
 typedef struct
 {
-  i64_t i64;
-  f64_t f64;
-} Iris_LitNum;
-
-typedef struct
-{
-  Iris_String       symbol;
-  size_t            size;
-  // Members.
   Iris_StrctMember* buff;
   size_t            cap;
   size_t            len;
-} Iris_StrctLit;
+} Iris_StrctMembers;
 
 typedef struct
 {
   Iris_Type type;
   union
   {
-    Iris_Nodes    arr;
-    Iris_LitNum   num;
-    Iris_StrctLit strct;
+    Iris_Token        num;
+    Iris_Nodes        arr;
+    Iris_StrctMembers strct;
   } as;
 } Iris_LitExpr;
 
@@ -267,44 +224,27 @@ typedef struct
 
 typedef struct 
 {
+  ptr_t       def;
   Iris_String symbol;
   Iris_Nodes  nodes;
 } Iris_FnCallExpr;
 
 typedef struct
 {
-  Iris_StrctMember member;
-  ptr_t            val;
-} Iris_MemberAccessExpr;
+  ptr_t var;
+  ptr_t index;
+} Iris_IndexAccesExpr;
 
-// TODO: Add named imports.
 typedef struct
 {
-  Iris_ImprtKind kind;
-  Iris_String    path;
-  ptr_t          var;
-} Iris_ImprtStmt;
+  ptr_t            def;
+  Iris_StrctMember member;
+} Iris_StrctMemberAccessExpr;
 
 typedef struct
 {
   Iris_Nodes  nodes;
-  Iris_String path;
-} Iris_ForeignStmt;
-
-typedef struct 
-{
-  Iris_Type   type;
-  Iris_String symbol; 
-  ptr_t       val;
-  size_t      offset;
-  bool_t      is_global : 1;
-} Iris_VarStmt;
-
-typedef struct
-{
-  Iris_Scope scope;
-  Iris_Nodes nodes;
-  size_t     memsize;
+  ptr_t       parent;
 } Iris_BodyStmt;
 
 typedef struct
@@ -322,40 +262,49 @@ typedef struct
   Iris_BodyStmt body;
 } Iris_ForStmt;
 
-typedef struct 
-{
-  Iris_Type     ret_type;
-  Iris_String   symbol;
-  Iris_BodyStmt body;
-  u8_t          args_count;
-} Iris_FnDefStmt;
-
 typedef struct
 {
-  Iris_UnresolvedKind kind;
-  size_t              index;
-} Iris_Unresolved;
+  Iris_String       symbol;
+  Iris_StrctMembers members;
+  size_t            size;
+} Iris_StrctDefStmt;
+
+typedef struct 
+{
+  Iris_BodyStmt body;
+  Iris_Type     ret_type;
+  Iris_String   symbol;
+  i8_t          args_count;
+} Iris_FnDefStmt;
+
+typedef struct 
+{
+  Iris_Type   type;
+  Iris_String symbol; 
+  ptr_t       val;
+  bool_t      is_local;
+  bool_t      is_namespace;
+} Iris_VarStmt;
 
 typedef struct 
 {
   Iris_NodeKind   kind;
   Iris_Location   loc;
-  Iris_Unresolved unresolved;
   union
   {
-    Iris_MemberAccessExpr member_access;
-    Iris_LitExpr          lit;
-    Iris_BinExpr          bin;
-    Iris_UnaryExpr        unary;
-    Iris_FnCallExpr       fn_call;
-    Iris_ImprtStmt        imprt;
-    Iris_BodyStmt         body;
-    Iris_FnDefStmt        fn_def;
-    Iris_VarStmt          var;
-    Iris_ForeignStmt      foreign;
-    Iris_IfStmt           branch;
-    Iris_ForStmt          loop;
-    ptr_t                 ret;
+    Iris_IndexAccesExpr index_access;
+    Iris_StrctMemberAccessExpr member_access;
+    Iris_StrctDefStmt strct_def;
+    Iris_LitExpr     lit;
+    Iris_BinExpr     bin;
+    Iris_UnaryExpr   unary;
+    Iris_FnCallExpr  fn_call;
+    Iris_BodyStmt    body;
+    Iris_FnDefStmt   fn_def;
+    Iris_VarStmt     var;
+    Iris_IfStmt      branch;
+    Iris_ForStmt     loop;
+    ptr_t            ret;
   } as;
 } Iris_Node;
 
@@ -373,32 +322,27 @@ typedef struct
 } Iris_Parser;
 
 // Module specific structures, enums and macros.
-
 typedef enum
 Iris_Attr(packed)
 {
-  EXPRT_SYMBOL_UNKNOWN = -1,
-  EXPRT_SYMBOL_MOD,
-  EXPRT_SYMBOL_NATIVIE
-} Iris_ExprtSymbolKind;
+  IMPRT_UNKNOWN = -1,
+  IMPRT_MOD,
+  IMPRT_STD,
+  IMPRT_NATIVE,
+  IMPRT_NATIVE_SYS
+} Iris_ImprtKind;
 
 typedef struct
 {
-  Iris_ExprtSymbolKind kind;
-  Iris_String          symbol;
-  Iris_Type            type;
-  union
-  {
-    Iris_Node* node;
-  } as;
-} Iris_ExprtSymbol;
+  Iris_Node* node;
+} Iris_Exprt;
 
 typedef struct
 {
-  Iris_ExprtSymbol* buff;
-  size_t            cap;
-  size_t            len;
-} Iris_ExprtSymbols;
+  Iris_Exprt* buff;
+  size_t      cap;
+  size_t      len;
+} Iris_Exprts;
 
 typedef struct
 {
@@ -414,7 +358,7 @@ typedef struct
   Iris_Lexer        lex;
   Iris_Parser       parser;
   Iris_Dependencies deps;
-  Iris_ExprtSymbols exprts;
+  Iris_Exprts       exprts;
 } Iris_Module;
 
 typedef struct
@@ -441,20 +385,39 @@ Iris_Attr(packed)
   FLAG_UNKNOWN = -1,
   FLAG_PTOKENS,
   FLAG_PAST,
-  FLAG_PCODE
+  FLAG_PCODE,
+  TARGET_LINUX_X86_64,
 } Iris_Flags;
 
 typedef struct
 {
   Iris_String path;
+  bool_t      is_sys;
+} Iris_NativeLibrary;
+
+typedef struct
+{
+  Iris_NativeLibrary* buff;
+  size_t              cap;
+  size_t              len;
+} Iris_NativeLibraries;
+
+typedef struct
+{
+  Iris_String path;
+  Iris_String out;
   i64_t       flags;
 } Iris_Opts;
 
 typedef struct
 {
-  Iris_Arena*  mem;
-  Iris_Modules modules;
-  Iris_Opts    opt;
+  Iris_Arena*          mem;
+  Iris_Modules         modules;
+  Iris_Opts            opt;
+  Iris_NativeLibraries libs;
+  Iris_String          cmd_qbe;
+  Iris_String          cmd_as;
+  Iris_String          cmd_linker;
 } Iris;
 
 i32_t Iris_Compile(char_t** args, i32_t len);

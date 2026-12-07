@@ -1,5 +1,4 @@
 #include "iris/lexer.h"
-#include "iris/iris.h"
 
 #define Iris_LexerHasImprt($lex)        ((($lex).tokens.len > 0) && (($lex).tokens.buff[($lex).tokens.len - 1].kind == TK_IMPRT))
 #define Iris_LexerIsEof($lex)           (($lex).ch == EOF)
@@ -17,7 +16,7 @@
 #define Iris_LexerIsLitNum($lex)        (Iris_LexerIsNumeric($lex) || Iris_LexerIsAlpha($lex) || ($lex).ch == '.')
 #define Iris_LexerIsLitStr($lex)        (($lex).ch == '"')
 
-static const char_t* const keywords[] = { "fn", "if", "else", "elif", "for", "ret", "var", "mut", "imprt", "exprt", "foreign", "strct", null };
+static const char_t* const keywords[] = { "fn", "if", "else", "elif", "for", "ret", "var", "mut", "imprt", "exprt", "strct", null };
 static const char_t* const types[]    = { "void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32" , "f64", null };
 
 static Iris_Token* Iris_LexerNewToken(Iris_Module* module, Iris_TokenKind kind)
@@ -342,7 +341,6 @@ const char_t* Iris_LexerTokenKindToString(Iris_TokenKind type)
     case TK_MUT:
     case TK_IMPRT:
     case TK_EXPRT:
-    case TK_FOREIGN:
     case TK_STRCT:
     case TK_RET:
     case TK_FN:           return "Keyword";

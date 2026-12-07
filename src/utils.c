@@ -9,7 +9,7 @@ bool_t Iris_IsValidFile(const char_t* path, size_t len)
 Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path)
 {
   Iris_Source src = {0};
-  FILE* file = fopen(path->buff, "rb");
+  FILE* file = fopen(Iris_StringToCString(Iris_As(Iris_String*, path)), "rb");
 
   if(!file) Iris_Panic("could not open \"%.*s\"", Iris_As(i32_t, path->len), path->buff);
 
@@ -28,16 +28,6 @@ Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path)
   return src;
 }
 
-Iris_String Iris_StringNew(char_t* str)
-{
-  Iris_String string = {0};
-  string.len = strlen(str) - 1;
-  string.cap = string.len * 2;
-  string.buff = malloc(string.cap);
-  memcpy(string.buff, str, string.len);
-  return string;
-}
-
 void_t Iris_DumpSource(const Iris_Source* src)
 {
   for(size_t i = 0; i < src->len; i++) printf("%c", src->buff[i]);
@@ -51,15 +41,46 @@ bool_t Iris_StrnCmp(const char_t* sa, const char_t* sb, size_t len)
   return true;
 }
 
+Iris_String Iris_StringNew(char_t* str)
+{
+  Iris_String string = {0};
+  
+  string.len = strlen(str);
+  string.cap = string.len * 2;
+  string.buff = malloc(string.cap);
+  memcpy(string.buff, str, string.len);
+
+  return string;
+}
+
+char_t* Iris_StringToCString(Iris_String* str)
+{
+  str->buff[str->len] = '\0';
+  return str->buff;
+}
+
 void_t Iris_StringAppend(Iris_String *str, const char_t *val)
 {
   const size_t len = strlen(val);
-  strncpy(str->buff + str->len, val, len);
+  
+  if(len + str->len >= str->cap)
+  {
+    str->cap *= 2;
+    str->buff = realloc(str->buff, str->cap);
+  }
+  
+  memcpy(str->buff + str->len, val, len);
   str->len += len;
 }
 
 void_t Iris_StringAppendWithLen(Iris_String* str, char_t* val, size_t len)
 {
-  strncpy(str->buff + str->len, val, len);
+  if(len + str->len >= str->cap)
+  {
+    str->cap *= 2;
+    str->buff = realloc(str->buff, str->cap);
+  }
+
+  memcpy(str->buff + str->len, val, len);
   str->len += len;
 }

@@ -35,10 +35,10 @@ ptr_t Iris_ArenaAlloc(Iris_Arena* arena, size_t size)
   ptr_t addr = null;
   
   if(!Iris_ArenaHasMemory(tmp, size)) tmp = Iris_ArenaFindFree(tmp, size);
-  
+
   if(!tmp)
   {
-    tmp = Iris_ArenaNew(arena->allocated);
+    tmp = Iris_ArenaNew(arena->allocated * 2);
     if(!tmp) return null;
     arena->tail->next = tmp;
     arena->tail = tmp;

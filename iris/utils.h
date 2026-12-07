@@ -14,6 +14,7 @@
 #define IRIS_WARN            IRIS_ANSI_YELLOW "Warning"
 #define IRIS_WARN_UNKNOWN_TK "UnknownToken"
 #define IRIS_ERR             IRIS_ANSI_RED "Error"
+#define IRIS_ERR_IMPRT       "Import"
 #define IRIS_ERR_TYPE        "Type"
 #define IRIS_ERR_SYNTAX      "Syntax"
 #define IRIS_ERR_NOT_FOUND   "NotFound"
@@ -64,7 +65,7 @@ void_t      Iris_DumpSource(const Iris_Source* src);
 bool_t      Iris_IsValidFile(const char_t* path, size_t len);
 bool_t      Iris_StrnCmp(const char_t* sa, const char_t* sb, size_t len);
 Iris_String Iris_StringNew(char_t* str);
-Iris_String Iris_StringWithLenNew(char_t* str, size_t len);
+char_t*     Iris_StringToCString(Iris_String* str);
 void_t      Iris_StringAppend(Iris_String* str, const char_t* val);
 void_t      Iris_StringAppendWithLen(Iris_String* str, char_t* val, size_t len);
 

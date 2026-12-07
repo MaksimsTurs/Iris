@@ -1,4 +1,21 @@
-:NATIVE MODULES:
-.so
-dlopen
-dlsym
+    a.iris-------
+    |    |      |
+b.iris   c.iris d.iris
+         |
+         d.iris
+
+src
+|_a.iris
+|_b.iris
+|_utils
+| |_d.iris
+|_net
+  |_c.iris
+  |_utils
+    |_e.iris
+
+base_path + net/utils/e
+base_path + net/utils/e
+base_path + netutils/e
+
+[b, d, c, a]

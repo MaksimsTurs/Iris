@@ -1,29 +1,36 @@
 #include "iris/iris.h"
 #include "iris/lexer.h"
 #include "iris/parser.h"
+#include "iris/semantic.h"
+#include "iris/codegen.h"
 
-#define IRIS_VERSION "0.1.0-alpha"
+#define IRIS_VERSION "0.2.0-alpha"
 
+static const char_t* g_target_names[] = { "Linux-x86_64", null };
+
+#define Iris_PrintText(text)         printf("  %s\n", text);
+#define Iris_PrintSection(head)      printf(IRIS_ANSI_DIM head IRIS_ANSI_RES ":\n")
+#define Iris_PrintOption(name, desc) do { \
+  printf("  %-10s-- ", name);             \
+  printf("%s\n", desc);                   \
+} while(0)
 #define Iris_PrintVersion()   printf(IRIS_ANSI_DIM "Iris version: " IRIS_ANSI_RES IRIS_VERSION"\n")
 #define Iris_PrintMainUsage() do {                                          \
   Iris_PrintSection("Usage");                                               \
   Iris_PrintText("irisc");                                                  \
   Iris_PrintText("irisc <help | version>");                                 \
   Iris_PrintText("irisc <filepath> [...<option> <value>]");                 \
-  Iris_PrintSection("Base Options");                                        \
-  Iris_PrintOption("usage",     "Prints this usage text.");                 \
-  Iris_PrintOption("version",   "Prints version of a interpreter.");        \
   Iris_PrintSection("Printing Options");                                    \
+  Iris_PrintOption("usage",     "Prints this usage text.");                 \
+  Iris_PrintOption("version",   "Prints version of compiler.");             \
+  Iris_PrintOption("ptargets",  "Prints supported architectures.");         \
   Iris_PrintOption("ptokens",   "Prints generated tokens.");                \
   Iris_PrintOption("past",      "Prints generated abstract syntax tree.");  \
   Iris_PrintOption("pcode",     "Prints generated code.");                  \
+  Iris_PrintSection("Build Options");                                       \
+  Iris_PrintOption("out",       "Set the name of output file.");            \
 } while(0)
-#define Iris_PrintText(text)         printf("  " text "\n");
-#define Iris_PrintSection(head)      printf(IRIS_ANSI_DIM head IRIS_ANSI_RES ":\n")
-#define Iris_PrintOption(name, desc) do { \
-  printf("  %-10s-- ", name);             \
-  printf("%s\n", desc);                   \
-} while(0)
+#define Iris_PrintTargets() for(size_t $i = 0; g_target_names[$i]; $i++) Iris_PrintText(g_target_names[$i])
 
 static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
 {
@@ -49,17 +56,26 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
       Iris_PrintVersion();
       return false;
     }
+    else if(Iris_IsSomeWord(args[i], arg_len, "ptargets"))
+    {
+      Iris_PrintTargets();
+      return false;
+    }
     else if(Iris_IsSomeWord(args[i], arg_len, "ptokens"))
       Iris_SetFlag(iris->opt.flags, FLAG_PTOKENS);
     else if(Iris_IsSomeWord(args[i], arg_len, "past"))
       Iris_SetFlag(iris->opt.flags, FLAG_PAST);
     else if(Iris_IsSomeWord(args[i], arg_len, "pcode"))
       Iris_SetFlag(iris->opt.flags, FLAG_PCODE);
+    else if(Iris_IsSomeWord(args[i], arg_len, "out"))
+    {
+      i++;
+      if(i + 1 > len) Iris_Panic("\"out\" flag was passed, but value not");
+      iris->opt.out = Iris_StringNew(args[i]);
+    }
     else if(Iris_IsValidFile(args[i], arg_len))
     {
-      iris->opt.path.buff = args[i];
-      iris->opt.path.len = arg_len;
-      iris->opt.path.cap = arg_len;
+      iris->opt.path = Iris_StringNew(args[i]);
     }
     else
       Iris_Panic("unknown argument \"%s\"", args[i]);
@@ -74,19 +90,46 @@ static void_t Iris_New(Iris* iris)
 {
   iris->mem = Iris_ArenaNew(IRIS_DEF_ARENA_SIZE);
   if(!iris->mem) Iris_Panic("could not allocate memory for compiler");
+  
   Iris_ArrayNew(iris->modules, IRIS_DEF_MODULES_CAP);
   if(!iris->modules.buff) Iris_Panic("could not allocate memory for modules buffer");
+  
+  Iris_ArrayNew(iris->libs, IRIS_DEF_MODULES_CAP);
+  if(!iris->libs.buff) Iris_Panic("could not allocate memory for compiler");
+  
+  Iris_SetFlag(iris->opt.flags, TARGET_LINUX_X86_64);
+
+  iris->cmd_qbe = Iris_StringNew("bin/qbe ");
+  Iris_StringAppendWithLen(&iris->cmd_qbe, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_qbe, ".ssa ");
+  Iris_StringAppend(&iris->cmd_qbe, "-o ");
+  Iris_StringAppendWithLen(&iris->cmd_qbe, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_qbe, ".s");
+
+  iris->cmd_as = Iris_StringNew("as ");
+  Iris_StringAppend(&iris->cmd_as, "-o ");
+  Iris_StringAppendWithLen(&iris->cmd_as, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_as, ".o ");
+  Iris_StringAppendWithLen(&iris->cmd_as, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_as, ".s");
+
+  iris->cmd_linker = Iris_StringNew("ld ");
+  Iris_StringAppend(&iris->cmd_linker, "-o ");
+  Iris_StringAppendWithLen(&iris->cmd_linker, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_linker, " ");
+  Iris_StringAppendWithLen(&iris->cmd_linker, iris->opt.out.buff, iris->opt.out.len);
+  Iris_StringAppend(&iris->cmd_linker, ".o");
 }
 
 i32_t Iris_Compile(char_t** args, i32_t len)
 {
   Iris iris = {0};
+  Iris_Codegen codegen = {0};
 
   if(!Iris_CollectOpts(&iris, args, len)) return 0;
-  
+ 
   Iris_New(&iris);
   Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.path);
-  Iris_ParserResolve(&iris);
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
   {
@@ -99,6 +142,22 @@ i32_t Iris_Compile(char_t** args, i32_t len)
     for(size_t i = 0; i < iris.modules.len; i++)
       Iris_ParserDump(iris.modules.buff[i].parser.root);
   }
+
+  Iris_SemanticAnalyse(&iris);
+
+  Iris_CodegenNew(&codegen);
+  Iris_CodegenGenerate(&iris, &codegen);
+
+  for(size_t i = 0; i < iris.libs.len; i++)
+  {
+    Iris_StringAppend(&iris.cmd_linker, " -");
+    Iris_StringAppendWithLen(&iris.cmd_linker, iris.libs.buff[i].path.buff, iris.libs.buff[i].path.len);
+    if(i + 1 > iris.libs.len) Iris_StringAppend(&iris.cmd_linker, " ");
+  }
+
+  Iris_StringAppend(&iris.cmd_linker, " --dynamic-linker /usr/lib/ld-linux-x86-64.so.2");
+  system(Iris_StringToCString(&iris.cmd_as));
+  system(Iris_StringToCString(&iris.cmd_linker));
 
   return 0;
 }

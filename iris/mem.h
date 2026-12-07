@@ -23,7 +23,10 @@
 #define Iris_ArrayHasCap($array)      ((($array).len + 1) <= ($array).cap)
 #define Iris_ArrayAt($array, $index)  ((($index >= ($array).len)) ? null : &(($array).buff[$index]))
 #define Iris_ArrayAtBack($array)      (($array).len == 0 ? null : &(($array).buff[($array).len - 1]))
-#define Iris_ArrayPush($array, $data) do { ($array).buff[($array).len++] = $data; } while(0)
+#define Iris_ArrayPush($array, $data) do {                                   \
+  if(!Iris_ArrayHasCap($array)) Iris_ArrayRealloc($array, ($array).cap * 2); \
+  if(($array).buff) ($array).buff[($array).len++] = $data;                   \
+} while(0)
 
 #define Iris_ListNew($list, $buff, $cap) do { \
   ($list)->buff = $buff;                      \
