@@ -127,7 +127,8 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   Iris_Codegen codegen = {0};
 
   if(!Iris_CollectOpts(&iris, args, len)) return 0;
- 
+  if(!iris.opt.out.len) iris.opt.out = Iris_StringNew("out");
+
   Iris_New(&iris);
   Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.inp);
   
