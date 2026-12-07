@@ -6,7 +6,10 @@
 
 #define IRIS_VERSION "0.2.0-alpha"
 
-static const char_t* g_target_names[] = { "Linux-x86_64", null };
+// TODO: Add proper Window support.
+// TODO: Add proper MacOS support.
+
+static const char_t* g_target_names[] = { "Linux-x86_64", "Window-x86_64", null };
 
 #define Iris_PrintText(text)         printf("  %s\n", text);
 #define Iris_PrintSection(head)      printf(IRIS_ANSI_DIM head IRIS_ANSI_RES ":\n")
@@ -96,69 +99,125 @@ static void_t Iris_New(Iris* iris)
   
   Iris_ArrayNew(iris->libs, IRIS_DEF_MODULES_CAP);
   if(!iris->libs.buff) Iris_Panic("could not allocate memory for compiler");
+
+  if(!Iris_HasTarget(iris->opt.flags))
+  {
+    #if defined(_WIN32)
+      Iris_SetFlag(iris->opt.flags, TARGET_WIN_X86_64);
+    #elif defined(__linux__)
+      Iris_SetFlag(iris->opt.flags, TARGET_LINUX_X86_64);
+    #elif defined(__APPLE__) && defined(__MACH__)
+      #errir MacOS is not supported yet.
+    #else
+      #error Can not auto select target, unsuported os.
+    #endif
+  }
+}
+
+static Iris_String Iris_NewLinkerCmd(const Iris* iris)
+{
+  Iris_String cmd = {0};
+
+  if(Iris_HasFlag(iris->opt.flags, TARGET_LINUX_X86_64))
+  {
+    Iris_StringAppend(&cmd, "ld");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppend(&cmd, "-o");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppendWithLen(&cmd, iris->opt.out.buff, iris->opt.out.len);
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppendWithLen(&cmd, iris->opt.out.buff, iris->opt.out.len);
+    Iris_StringAppend(&cmd, ".o");
+    Iris_StringAppend(&cmd, " ");
+    
+    for(size_t i = 0; i < iris->libs.len; i++)
+    {
+      Iris_StringAppend(&cmd, "-");
+      Iris_StringAppendWithLen(&cmd, iris->libs.buff[i].path.buff, iris->libs.buff[i].path.len);
+      if(i + 1 < iris->libs.len) Iris_StringAppend(&cmd, ", ");
+      else Iris_StringAppend(&cmd, " ");
+    }
+
+    Iris_StringAppend(&cmd, "--dynamic-linker /lib64/ld-linux-x86-64.so.2");
+  }
+
+  return cmd;
+}
+
+static Iris_String Iris_NewAsmCmd(const Iris_Opts* opt)
+{
+  Iris_String cmd = {0};
+
+  if(Iris_HasFlag(opt->flags, TARGET_LINUX_X86_64))
+  {
+    Iris_StringAppend(&cmd, "as");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppend(&cmd, "-o");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+    Iris_StringAppend(&cmd, ".s");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+    Iris_StringAppend(&cmd, ".o");
+  }
+
+  return cmd;
+}
+
+static Iris_String Iris_NewQbeCmd(const Iris_Opts* opt)
+{
+  Iris_String cmd = {0};
+
+  Iris_StringAppend(&cmd, "bin/qbe");
+  Iris_StringAppend(&cmd, " ");
+  Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+  Iris_StringAppend(&cmd, ".ssa");
+  Iris_StringAppend(&cmd, " ");
+  Iris_StringAppend(&cmd, "-o");
+  Iris_StringAppend(&cmd, " ");
+  Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+  Iris_StringAppend(&cmd, ".s");
+  Iris_StringAppend(&cmd, " ");
+  Iris_StringAppend(&cmd, "-t");
+  Iris_StringAppend(&cmd, " ");
+
+  if(Iris_HasFlag(opt->flags, TARGET_LINUX_X86_64))
+    Iris_StringAppend(&cmd, "amd64_sysv");
+  else
+    Iris_StringAppend(&cmd, "amd64_win");
   
-  Iris_SetFlag(iris->opt.flags, TARGET_LINUX_X86_64);
-
-  iris->cmd_qbe = Iris_StringNew("bin/qbe ");
-  Iris_StringAppendWithLen(&iris->cmd_qbe, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_qbe, ".ssa ");
-  Iris_StringAppend(&iris->cmd_qbe, "-o ");
-  Iris_StringAppendWithLen(&iris->cmd_qbe, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_qbe, ".s");
-
-  iris->cmd_as = Iris_StringNew("as ");
-  Iris_StringAppend(&iris->cmd_as, "-o ");
-  Iris_StringAppendWithLen(&iris->cmd_as, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_as, ".o ");
-  Iris_StringAppendWithLen(&iris->cmd_as, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_as, ".s");
-
-  iris->cmd_linker = Iris_StringNew("ld ");
-  Iris_StringAppend(&iris->cmd_linker, "-o ");
-  Iris_StringAppendWithLen(&iris->cmd_linker, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_linker, " ");
-  Iris_StringAppendWithLen(&iris->cmd_linker, iris->opt.out.buff, iris->opt.out.len);
-  Iris_StringAppend(&iris->cmd_linker, ".o");
+  return cmd;
 }
 
 i32_t Iris_Compile(char_t** args, i32_t len)
 {
   Iris iris = {0};
+  Iris_String cmd = {0};
   Iris_Codegen codegen = {0};
 
   if(!Iris_CollectOpts(&iris, args, len)) return 0;
   if(!iris.opt.out.len) iris.opt.out = Iris_StringNew("out");
-
+ 
   Iris_New(&iris);
   Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.inp);
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
   {
-    for(size_t i = 0; i < iris.modules.len; i++)
-      Iris_LexerDump(&iris.modules.buff[i]);
-  }
+    for(size_t i = 0; i < iris.modules.len; i++) Iris_LexerDump(&iris.modules.buff[i]);
 
   if(Iris_HasFlag(iris.opt.flags, FLAG_PAST))
-  {
-    for(size_t i = 0; i < iris.modules.len; i++)
-      Iris_ParserDump(iris.modules.buff[i].parser.root);
-  }
+    for(size_t i = 0; i < iris.modules.len; i++) Iris_ParserDump(iris.modules.buff[i].parser.root);
 
   Iris_SemanticAnalyse(&iris);
-
   Iris_CodegenNew(&codegen);
   Iris_CodegenGenerate(&iris, &codegen);
 
-  for(size_t i = 0; i < iris.libs.len; i++)
-  {
-    Iris_StringAppend(&iris.cmd_linker, " -");
-    Iris_StringAppendWithLen(&iris.cmd_linker, iris.libs.buff[i].path.buff, iris.libs.buff[i].path.len);
-    if(i + 1 > iris.libs.len) Iris_StringAppend(&iris.cmd_linker, " ");
-  }
-
-  Iris_StringAppend(&iris.cmd_linker, " --dynamic-linker /usr/lib/ld-linux-x86-64.so.2");
-  system(Iris_StringToCString(&iris.cmd_as));
-  system(Iris_StringToCString(&iris.cmd_linker));
+  cmd = Iris_NewQbeCmd(&iris.opt);
+  system(Iris_StringToCString(&cmd));
+  cmd = Iris_NewAsmCmd(&iris.opt);
+  system(Iris_StringToCString(&cmd));
+  cmd = Iris_NewLinkerCmd(&iris);
+  system(Iris_StringToCString(&cmd));
 
   return 0;
 }
