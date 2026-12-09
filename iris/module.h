@@ -13,6 +13,6 @@
 #define IRIS_MODULE_DEF_EXPRTS_CAP 2
 #define IRIS_MODULE_DEF_DEPS_CAP   2
 
-size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
+size_t Iris_ModuleLoad(Iris* iris, const Iris_String* path);
 
 #endif

@@ -47,7 +47,7 @@ void_t Iris_ModuleNew(Iris* iris, const Iris_String* path, Iris_Module* module)
   if(!module->exprts.buff) Iris_Panic("could not allocate export table buffer");
 }
 
-size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path)
+size_t Iris_ModuleLoad(Iris* iris, const Iris_String* path)
 {
   Iris_Module module = {0};
   Iris_String full_path = Iris_ModuleNewPath(path);
