@@ -15,7 +15,7 @@ static size_t Iris_ModuleIsLoaded(const Iris* iris, const Iris_String* path)
   return IRIS_MODULE_INVALID_ID;
 }
 
-static Iris_String Iris_ModuleNewPath(const Iris_String* path, bool_t is_native)
+static Iris_String Iris_ModuleNewPath(const Iris_String* path)
 {
   Iris_String full_path = {0};
   bool_t should_append_extension = !Iris_IsValidFile(path->buff, path->len);
@@ -31,8 +31,7 @@ static Iris_String Iris_ModuleNewPath(const Iris_String* path, bool_t is_native)
   if(should_append_extension)
   {
     Iris_StringAppend(&full_path, ".");
-    if(is_native) Iris_StringAppend(&full_path, IRIS_DLL_EXTENSION);
-    else Iris_StringAppend(&full_path, IRIS_EXTENSION);
+    Iris_StringAppend(&full_path, IRIS_EXTENSION);
   }
   
   return full_path;
@@ -51,7 +50,7 @@ void_t Iris_ModuleNew(Iris* iris, const Iris_String* path, Iris_Module* module)
 size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path)
 {
   Iris_Module module = {0};
-  Iris_String full_path = Iris_ModuleNewPath(path, kind != IMPRT_MOD);
+  Iris_String full_path = Iris_ModuleNewPath(path);
 
   if((module.id = Iris_ModuleIsLoaded(iris, &full_path)) == IRIS_MODULE_INVALID_ID)
   {
