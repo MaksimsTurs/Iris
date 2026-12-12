@@ -48,9 +48,9 @@ typedef struct
 {
   Iris_String path;
   char_t*     buff;
-  size_t       cap;
-  size_t       len;
-  size_t       iter;
+  size_t      cap;
+  size_t      len;
+  size_t      iter;
 } Iris_Source;
 
 typedef struct
