@@ -1,6 +1,6 @@
-EXE    := irisc
-CC		 := gcc
-Type	 ?= Debug
+EXE  := irisc
+CC   := clang
+Type ?= Debug
 
 CFLAGS := -std=c99
 CFLAGS += -Wextra
@@ -23,11 +23,9 @@ COBJS	+= bin/objs/mem.o
 COBJS	+= bin/objs/utils.o
 COBJS	+= bin/objs/lexer.o
 COBJS	+= bin/objs/parser.o
-COBJS	+= bin/objs/semantic.o
+COBJS	+= bin/objs/sema.o
 COBJS	+= bin/objs/codegen.o
 COBJS	+= bin/objs/module.o
-
-CLIBS	:=
 
 ifeq ($(Type), Debug)
 	CFLAGS += -O0 -ggdb
@@ -39,7 +37,7 @@ else ifeq ($(Type), Release)
 endif
 
 .PHONY: all
-all: make_dirs make_qbe make_irisc
+all: make_dirs make_irisc
 
 make_irisc: $(COBJS)
 	$(CC) $(CFLAGS) $(COBJS) -o $(EXE) $(CLIBS)
