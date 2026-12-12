@@ -18,7 +18,9 @@ static Iris_Arena* Iris_ArenaFindFree(Iris_Arena* arena, size_t size)
 Iris_Arena* Iris_ArenaNew(size_t size)
 {
   Iris_Arena* arena = malloc(sizeof(Iris_Arena) + size);
+  
   if(!arena) return null;
+
   arena->buff = Iris_As(ptr_t, arena + 1);
   arena->allocated = size;
   arena->used = 0;
@@ -45,7 +47,7 @@ ptr_t Iris_ArenaAlloc(Iris_Arena* arena, size_t size)
   }
 
   if(tmp->allocated < size) return null;
-  addr = Iris_As(ptr_t, tmp->buff + tmp->used);
+  addr = tmp->buff + tmp->used;
   tmp->used += size;
 
   return addr;
