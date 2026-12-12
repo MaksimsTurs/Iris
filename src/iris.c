@@ -4,7 +4,7 @@
 #include "iris/sema.h"
 #include "iris/codegen.h"
 
-#define IRIS_VERSION "0.2.0-alpha"
+#define IRIS_VERSION "0.3.0-alpha"
 
 // TODO: Add proper Window support.
 // TODO: Add proper MacOS support.
