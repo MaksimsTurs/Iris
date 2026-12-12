@@ -128,7 +128,7 @@ static Iris_String Iris_NewQbeCmd(const Iris_Opts* opt)
   return cmd;
 }
 
-static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
+static bool_t Iris_CollectOpt(Iris* iris, char_t** args, i32_t len)
 {
   size_t arg_len = 0;
 
@@ -179,6 +179,8 @@ static bool_t Iris_CollectOpts(Iris* iris, char_t** args, i32_t len)
   }
 
   if(!iris->opt.inp.len) Iris_Panic("input file was not provided");
+  
+  if(!iris->opt.out.len) iris->opt.out = Iris_StringNew("out");
 
   if(!Iris_HasTarget(iris->opt.flags))
   {
@@ -201,21 +203,18 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   Iris iris = {0};
   Iris_String cmd = {0};
 
-  Iris_New(&iris);
+  if(!Iris_CollectOpt(&iris, args, len)) return 0;
   
-  if(!Iris_CollectOpts(&iris, args, len)) return 0;
-  if(!iris.opt.out.len) iris.opt.out = Iris_StringNew("out");
- 
+  Iris_New(&iris); 
   Iris_ModuleLoad(&iris, &iris.opt.inp);
+  Iris_SemaAnalyse(&iris);
+  Iris_CodegenGenerate(&iris);
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
     for(size_t i = 0; i < iris.modules.len; i++) Iris_LexerDump(&iris.modules.buff[i]);
 
   if(Iris_HasFlag(iris.opt.flags, FLAG_PAST))
     for(size_t i = 0; i < iris.modules.len; i++) Iris_ParserDump(iris.modules.buff[i].parser.root);
-
-  Iris_SemaAnalyse(&iris);
-  Iris_CodegenGenerate(&iris);
 
   cmd = Iris_NewQbeCmd(&iris.opt);
   if(system(cmd.buff) == -1) return 1;
