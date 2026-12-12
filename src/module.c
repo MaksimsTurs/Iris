@@ -26,7 +26,7 @@ static Iris_String Iris_ModuleNewPath(const Iris_String* path)
 
   full_path = Iris_StringNew(buff);
   Iris_StringAppend(&full_path, "/");
-  Iris_StringAppendWithLen(&full_path, path->buff, path->len);
+  Iris_StringAppend(&full_path, path->buff);
   
   if(should_append_extension)
   {

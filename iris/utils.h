@@ -23,7 +23,7 @@
 
 #define Iris_Attr(...)                      __attribute__((__VA_ARGS__))
 #define Iris_Unused($x)                     ((void)($x))
-#define Iris_Panic(...)                     do { printf(IRIS_ERR IRIS_ANSI_RES " [%s:%i]: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("!\n"); exit(-1); } while(false)
+#define Iris_Panic(...)                     do { printf(IRIS_ERR IRIS_ANSI_RES "[%s:%i]: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("!\n"); exit(-1); } while(false)
 #define Iris_As($T, $val)                   (($T)($val))
 #define Iris_Max($a, $b)                    (($a) > ($b) ? ($a) : ($b))
 #define Iris_IsSomeToken($token, $word)     Iris_StrnCmp(($token)->ptr, $word, Iris_Max(($token)->len, sizeof($word) - 1))
@@ -40,8 +40,8 @@
 typedef struct
 {
   char_t* buff;
-  size_t   cap;
-  size_t   len;
+  size_t  cap;
+  size_t  len;
 } Iris_String;
 
 typedef struct
@@ -60,14 +60,12 @@ typedef struct
   size_t      col;
 } Iris_Location;
 
-Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path);
-void_t      Iris_DumpSource(const Iris_Source* src);
-bool_t      Iris_IsValidFile(const char_t* path, size_t len);
-bool_t      Iris_StrnCmp(const char_t* sa, const char_t* sb, size_t len);
-Iris_String Iris_StringNew(char_t* str);
-char_t*     Iris_StringToCString(Iris_String* str);
-void_t      Iris_StringAppend(Iris_String* str, const char_t* val);
-void_t      Iris_StringAppendWithLen(Iris_String* str, char_t* val, size_t len);
+Iris_Source   Iris_LoadSource(Iris_Arena* arena, const Iris_String* path);
+void_t        Iris_DumpSource(const Iris_Source* src);
+bool_t        Iris_IsValidFile(const char_t* path, size_t len);
+bool_t        Iris_StrnCmp(const char_t* sa, const char_t* sb, size_t len);
+Iris_String   Iris_StringNew(const char_t* str);
+void_t        Iris_StringAppend(Iris_String* str, const char_t* val);
 
 #endif
 

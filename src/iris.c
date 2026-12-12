@@ -124,19 +124,27 @@ static Iris_String Iris_NewLinkerCmd(const Iris* iris)
     Iris_StringAppend(&cmd, " ");
     Iris_StringAppend(&cmd, "-o");
     Iris_StringAppend(&cmd, " ");
-    Iris_StringAppendWithLen(&cmd, iris->opt.out.buff, iris->opt.out.len);
+    Iris_StringAppend(&cmd, iris->opt.out.buff);
     Iris_StringAppend(&cmd, " ");
-    Iris_StringAppendWithLen(&cmd, iris->opt.out.buff, iris->opt.out.len);
+    Iris_StringAppend(&cmd, iris->opt.out.buff);
     Iris_StringAppend(&cmd, ".o");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppend(&cmd, "/lib64/crt1.o");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppend(&cmd, "/lib64/crti.o");
     Iris_StringAppend(&cmd, " ");
     
     for(size_t i = 0; i < iris->libs.len; i++)
     {
       if(iris->libs.buff[i].is_sys) Iris_StringAppend(&cmd, "-");
-      Iris_StringAppendWithLen(&cmd, iris->libs.buff[i].path.buff, iris->libs.buff[i].path.len);
+      Iris_StringAppend(&cmd, iris->libs.buff[i].path.buff);
       Iris_StringAppend(&cmd, " ");
     }
-
+    
+    Iris_StringAppend(&cmd, "-lc");
+    Iris_StringAppend(&cmd, " ");
+    Iris_StringAppend(&cmd, "/lib64/crtn.o");
+    Iris_StringAppend(&cmd, " ");
     Iris_StringAppend(&cmd, "--dynamic-linker /lib64/ld-linux-x86-64.so.2");
   }
 
@@ -153,10 +161,10 @@ static Iris_String Iris_NewAsmCmd(const Iris_Opts* opt)
     Iris_StringAppend(&cmd, " ");
     Iris_StringAppend(&cmd, "-o");
     Iris_StringAppend(&cmd, " ");
-    Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+    Iris_StringAppend(&cmd, opt->out.buff);
     Iris_StringAppend(&cmd, ".o");
     Iris_StringAppend(&cmd, " ");
-    Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+    Iris_StringAppend(&cmd, opt->out.buff);
     Iris_StringAppend(&cmd, ".s");
   }
 
@@ -169,12 +177,12 @@ static Iris_String Iris_NewQbeCmd(const Iris_Opts* opt)
 
   Iris_StringAppend(&cmd, "bin/qbe");
   Iris_StringAppend(&cmd, " ");
-  Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+  Iris_StringAppend(&cmd, opt->out.buff);
   Iris_StringAppend(&cmd, ".ssa");
   Iris_StringAppend(&cmd, " ");
   Iris_StringAppend(&cmd, "-o");
   Iris_StringAppend(&cmd, " ");
-  Iris_StringAppendWithLen(&cmd, opt->out.buff, opt->out.len);
+  Iris_StringAppend(&cmd, opt->out.buff);
   Iris_StringAppend(&cmd, ".s");
   Iris_StringAppend(&cmd, " ");
   Iris_StringAppend(&cmd, "-t");
@@ -197,7 +205,7 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   if(!iris.opt.out.len) iris.opt.out = Iris_StringNew("out");
  
   Iris_New(&iris);
-  Iris_ModuleLoad(&iris, IMPRT_MOD, &iris.opt.inp);
+  Iris_ModuleLoad(&iris, &iris.opt.inp);
   
   if(Iris_HasFlag(iris.opt.flags, FLAG_PTOKENS))
     for(size_t i = 0; i < iris.modules.len; i++) Iris_LexerDump(&iris.modules.buff[i]);
@@ -209,11 +217,11 @@ i32_t Iris_Compile(char_t** args, i32_t len)
   Iris_CodegenGenerate(&iris);
 
   cmd = Iris_NewQbeCmd(&iris.opt);
-  if(system(Iris_StringToCString(&cmd)) == -1) return 1;
+  if(system(cmd.buff) == -1) return 1;
   cmd = Iris_NewAsmCmd(&iris.opt);
-  if(system(Iris_StringToCString(&cmd)) == -1) return 1;
+  if(system(cmd.buff) == -1) return 1;
   cmd = Iris_NewLinkerCmd(&iris);
-  if(system(Iris_StringToCString(&cmd)) == -1) return 1;
+  if(system(cmd.buff) == -1) return 1;
 
   return 0;
 }
