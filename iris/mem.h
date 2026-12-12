@@ -50,9 +50,9 @@
 
 typedef struct Iris_Arena
 {
-  ptr_t buff;
-  size_t allocated;
-  size_t used;
+  ptr_t   buff;
+  size_t  allocated;
+  size_t  used;
 
   struct Iris_Arena* next;
   struct Iris_Arena* tail;
