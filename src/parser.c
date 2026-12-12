@@ -1,5 +1,7 @@
 #include "iris/parser.h"
 
+// TODO: Add multiple assigning.
+// TODO: Ref can be taken only from variable.
 // TODO: Maybe replace ast tree with flat array.
 //       [var, var, fndef[2, 4], if[0, 0], for[0, 0], fndef[0, 0]]
 
@@ -196,8 +198,9 @@ static Iris_String Iris_ParserTokenToString(Iris_Arena* arena, Iris_Token* token
 
   str.len = token->len;
   str.cap = token->len;
-  str.buff = Iris_ArenaAlloc(arena, token->len);
+  str.buff = Iris_ArenaAlloc(arena, token->len + 1);
   strncpy(str.buff, token->ptr, token->len);
+  str.buff[str.len] = '\0';
 
   return str;
 }
@@ -213,8 +216,9 @@ static Iris_String Iris_ParserImprtTokenToString(Iris_Arena* arena, Iris_Token* 
 
   name.len = token->len - i;
   name.cap = name.len;
-  name.buff = Iris_ArenaAlloc(arena, name.cap);
+  name.buff = Iris_ArenaAlloc(arena, name.len + 1);
   strncpy(name.buff, token->ptr + i, name.len);
+  name.buff[name.len] = '\0';
 
   return name;
 }
@@ -665,8 +669,9 @@ static Iris_Node* Iris_ParserParseVarStmt(Iris* iris, Iris_Module* module)
   type = Iris_ParserParseType(iris, module);
   node = Iris_ParserNewVarStmt(iris->mem, token, &type);
   Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_ASSIGN));
-  node->as.var.is_local = module->parser.ctx.fn != null;
+  node->as.var.is_local = !!module->parser.ctx.fn;
   node->as.var.is_namespace = false;
+  node->as.var.is_arg = false;
   node->as.var.val = Iris_ParserParseBinExpr(iris, module, module->parser.ctx.local, 0);
 
   return node;
@@ -696,6 +701,9 @@ static void_t Iris_ParserParseFnDefStmtArgs(Iris* iris, Iris_Module* module)
     Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
     type = Iris_ParserParseType(iris, module);
     arg = Iris_ParserNewVarStmt(iris->mem, token, &type);
+    arg->as.var.is_local = true;
+    arg->as.var.is_namespace = false;
+    arg->as.var.is_arg = true;
     Iris_ParserNodesPush(&module->parser.ctx.local->nodes, arg);
 
     if(Iris_ParserIs(Iris_LexerPickToken(module, 0), TK_COMMA))
@@ -741,7 +749,10 @@ static Iris_Node* Iris_ParserParseFnDefStmt(Iris* iris, Iris_Module* module)
   Iris_ParserParseFnDefStmtArgs(iris, module);
   
   if(Iris_LexerPickToken(module, 0)->kind == TK_SEMI)
+  {
     Iris_LexerConsumeToken(module);
+    node->as.fn_def.is_type = true;
+  }
   else
     Iris_ParserParseFnDefStmtBody(iris, module);
   
@@ -930,7 +941,7 @@ static void_t Iris_ParserParseImprtStmt(Iris* iris, Iris_Module* module)
     if(Iris_StrnCmp(path.buff, module->src.path.buff, Iris_Max(path.len, module->src.path.len)))
       Iris_Diagnostic(IRIS_ERR, IRIS_ERR_IMPRT, &token->loc, "cyclic import of \"%.*s\"", Iris_As(i32_t, path.len), path.buff);
 
-    dep = Iris_ModuleLoad(iris, IMPRT_MOD, &path);
+    dep = Iris_ModuleLoad(iris, &path);
     if(!module->deps.buff) Iris_Panic("could not expand dependencies buffer");
     Iris_ArrayPush(module->deps, dep);
     imported = iris->modules.buff[dep];
@@ -1053,6 +1064,10 @@ static void_t Iris_ParserResolveRecursive(Iris_Node* node, Iris_BodyStmt* body)
     Iris_ParserResolveRecursive(node->as.bin.ls, body);
     Iris_ParserResolveRecursive(node->as.bin.rs, body);
   }
+  else if(node->kind == NODE_LIT_ARR)
+  {
+    for(size_t i = 0; i < node->as.lit.as.arr.len; i++) Iris_ParserResolveRecursive(node->as.lit.as.arr.buff[i], body);
+  }
   else if(node->kind == NODE_FN_CALL)
   {
     decl = Iris_ParserScopeGet(body, node->as.fn_call.symbol.buff, node->as.fn_call.symbol.len, NODE_DEF_FN, true);
@@ -1139,7 +1154,9 @@ void_t Iris_ParserDump(const Iris_Node* node)
     } break;
     case NODE_VAR:
     {
-      printf("%.*s\n", Iris_As(i32_t, node->as.var.symbol.len), node->as.var.symbol.buff);
+      printf("%.*s[is_local:%i, is_namespace:%i]\n", 
+        Iris_As(i32_t, node->as.var.symbol.len), node->as.var.symbol.buff, 
+        node->as.var.is_local, node->as.var.is_namespace);
       if(node->as.var.val)
       {
         depth += depth_step;
@@ -1259,7 +1276,8 @@ void_t Iris_ParserDump(const Iris_Node* node)
     } break;
     case NODE_LIT_STRCT:
     {
-      printf("[%li]:\n", node->as.lit.type.size);
+      Iris_StrctDefStmt* strct = node->as.lit.type.as.strct;
+      printf("%.*s[size:%li]:\n", Iris_As(i32_t, strct->symbol.len), strct->symbol.buff, node->as.lit.type.size);
       for(size_t i = 0; i < node->as.lit.as.strct.len; i++)
       {
         depth += depth_step;

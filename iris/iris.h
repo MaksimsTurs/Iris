@@ -94,6 +94,8 @@ typedef struct
 
 // Parser specific structures, enums and macros.
 
+#define IRIS_MAX_FN_ARGS 16
+
 typedef enum
 Iris_Attr(packed)
 {
@@ -277,6 +279,7 @@ typedef struct
   Iris_Type     ret_type;
   Iris_String   symbol;
   i8_t          args_count;
+  bool_t        is_type : 1;
 } Iris_FnDefStmt;
 
 typedef struct 
@@ -286,6 +289,7 @@ typedef struct
   ptr_t       val;
   bool_t      is_local;
   bool_t      is_namespace;
+  bool_t      is_arg;
 } Iris_VarStmt;
 
 typedef struct 
@@ -322,6 +326,11 @@ typedef struct
   Iris_ParserCtx ctx;
   Iris_Node*     root;
 } Iris_Parser;
+
+// Sema specific structures, enums and macros.
+
+#define Iris_SemaIsInt($kind)   ($kind == TP_BOOL || $kind == TP_I8 || $kind == TP_I16 || $kind == TP_I32 || $kind == TP_I64 || $kind == TP_PTR || $kind == TP_FN_PTR)
+#define Iris_SemaIsFloat($kind) ($kind == TP_F32 || $kind == TP_F64)
 
 // Module specific structures, enums and macros.
 
@@ -375,13 +384,15 @@ typedef struct
 
 typedef struct
 {
-  FILE* out;
+  FILE*   out;
+  size_t  label;
+  size_t  ltruethy;
+  size_t  lfalsy;
 } Iris_Codegen;
 
 // Compiler specific structures, enums and macros.
 
-#define IRIS_DLL_EXTENSION  "so"
-#define IRIS_EXTENSION      "iris"
+#define IRIS_EXTENSION "iris"
 
 #define IRIS_DEF_ARENA_SIZE 512
 #define IRIS_DEF_ARRAY_CAP  2
@@ -425,13 +436,13 @@ typedef struct
 {
   Iris_Arena*          mem;
   Iris_Modules         modules;
-  Iris_NativeLibraries libs;
   Iris_Opts            opt;
+  Iris_NativeLibraries libs;
   Iris_Codegen         codegen;
 } Iris;
 
 i32_t Iris_Compile(char_t** args, i32_t len);
 
-size_t Iris_ModuleLoad(Iris* iris, Iris_ImprtKind kind, const Iris_String* path);
+size_t Iris_ModuleLoad(Iris* iris, const Iris_String* path);
 
 #endif
