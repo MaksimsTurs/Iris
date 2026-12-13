@@ -407,7 +407,6 @@ Iris_Attr(packed)
   FLAG_UNKNOWN = -1,
   FLAG_PTOKENS,
   FLAG_PAST,
-  FLAG_PCODE,
   TARGET_LINUX_X86_64,
   TARGET_WIN_X86_64,
 } Iris_Flags;
@@ -441,7 +440,7 @@ typedef struct
   Iris_Codegen         codegen;
 } Iris;
 
-i32_t Iris_Compile(char_t** args, i32_t len);
+void_t Iris_Compile(Iris* iris);
 
 size_t Iris_ModuleLoad(Iris* iris, const Iris_String* path);
 

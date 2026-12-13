@@ -1,6 +1,12 @@
 #include "iris/iris.h"
+#include "iris/cli.h"
 
 i32_t main(i32_t argc, i8_t** args)
 {
-  return Iris_Compile(args, argc);
+  Iris iris = {0};
+
+  Iris_Cli(&iris, args, argc);
+  Iris_Compile(&iris);
+
+  return 0;
 }
