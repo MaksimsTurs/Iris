@@ -3,21 +3,22 @@ CC   := clang
 Type ?= Debug
 
 CFLAGS := -std=c99
+CFLAGS += -I.
+CFLAGS += -Wpedantic
 CFLAGS += -Wextra
 CFLAGS += -Wall
-CFLAGS += -Wfloat-equal
-CFLAGS += -Wunreachable-code
 CFLAGS += -Wstrict-prototypes
 CFLAGS += -Wswitch-default
 CFLAGS += -Wswitch-enum
-CFLAGS += -Winline
 CFLAGS += -Wshadow
+CFLAGS += -Wunused-macros
+CFLAGS += -Wunused
 CFLAGS += -Wundef
 CFLAGS += -Wconversion
-CFLAGS += -I.
 CFLAGS += -march=native -mtune=native
 
 COBJS	:= bin/objs/main.o
+COBJS	+= bin/objs/cli.o
 COBJS	+= bin/objs/iris.o
 COBJS	+= bin/objs/mem.o
 COBJS	+= bin/objs/utils.o
@@ -29,26 +30,21 @@ COBJS	+= bin/objs/module.o
 
 ifeq ($(Type), Debug)
 	CFLAGS += -O0 -ggdb
-	# CFLAGS += -fsanitize=address
-	# CFLAGS += -fsanitize=undefined
 else ifeq ($(Type), Release)
-	CFLAGS += -O2 -flto=full 
-	CFLAGS += -fomit-frame-pointer -fstrict-aliasing -funroll-loops -fvectorize -fvisibility=hidden -fno-plt -fno-semantic-interposition -fno-math-errno
+	CFLAGS += -O3 -fomit-frame-pointer -fno-stack-protector
 endif
 
-.PHONY: all
-all: make_dirs make_irisc
+all: make_dirs $(EXE)
 
-make_irisc: $(COBJS)
-	$(CC) $(CFLAGS) $(COBJS) -o $(EXE) $(CLIBS)
-	mv irisc bin/irisc
-ifeq ($(Type), Release)
-	strip --strip-all bin/irisc
-endif
+$(EXE): $(COBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(COBJS) -o $@ $(CLIBS)
+	mv $@ bin/$@
+
+bin/objs/%.o: src/%.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -c $< -o $@
 
 make_qbe:
 	cd deps/qbe && make -j8 && cd ../..
-	cd deps/qbe && make clean && cd ../..
 	mv deps/qbe/qbe bin/qbe
 
 make_dirs:
@@ -57,7 +53,4 @@ make_dirs:
 
 cleanup:
 	rm -rf bin
-	rm -rf bin/irisc
-
-bin/objs/%.o: src/%.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	cd deps/qbe && make cleanup && cd ../..
