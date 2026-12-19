@@ -1,7 +1,7 @@
 #include "iris/iris.h"
 #include "iris/cli.h"
 
-i32_t main(i32_t argc, i8_t** args)
+i32_t main(i32_t argc, char_t** args)
 {
   Iris iris = {0};
 
