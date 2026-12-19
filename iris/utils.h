@@ -11,9 +11,8 @@
 #define IRIS_ANSI_DIM        "\033[2m"
 #define IRIS_ANSI_RED        "\033[91;1m"
 #define IRIS_ANSI_YELLOW     "\033[93;1m"
-#define IRIS_WARN            IRIS_ANSI_YELLOW "Warning"
-#define IRIS_WARN_UNKNOWN_TK "UnknownToken"
 #define IRIS_ERR             IRIS_ANSI_RED "Error"
+#define IRIS_ERR_LEXER       "Lexing"
 #define IRIS_ERR_IMPRT       "Import"
 #define IRIS_ERR_TYPE        "Type"
 #define IRIS_ERR_SYNTAX      "Syntax"
@@ -21,26 +20,32 @@
 #define IRIS_ERR_REDEFINED   "Redefined"
 #define IRIS_EXTENSION       "iris"
 
-#define Iris_Attr(...)                            __attribute__((__VA_ARGS__))
-#define Iris_Unused($x)                           ((void)($x))
-#define Iris_As($T, $val)                         (($T)($val))
-#define Iris_Max($a, $b)                          (($a) > ($b) ? ($a) : ($b))
-#define Iris_IsSomeToken($token, $word)           Iris_StrnCmp(($token)->ptr, $word, Iris_Max(($token)->len, sizeof($word) - 1))
-#define Iris_IsSomeWord($buff, $len, $word)       Iris_StrnCmp($buff, $word, Iris_Max($len, sizeof($word) - 1))
-#define Iris_HasPrefix($buff, $prefix)            Iris_StrnCmp($buff, $prefix, sizeof($prefix) - 1)
-#define Iris_Terminate()                          exit(0);
-#define Iris_Panic(...)                           do {            \
+#define Iris_Attr(...)                   __attribute__((__VA_ARGS__))
+#define Iris_Unused(x)                   ((void)(x))
+#define Iris_As(T, val)                  ((T)(val))
+#define Iris_Max(a, b)                   ((a) > (b) ? (a) : (b))
+#define Iris_IsSomeToken(token, word)    !!Iris_StrnCmp(token->ptr, word, Iris_Max(token->len, sizeof(word) - 1))
+#define Iris_IsSomeWord(buff, len, word) !!Iris_StrnCmp(buff, word, Iris_Max(len, sizeof(word) - 1))
+#define Iris_HasPrefix(buff, prefix)     !!Iris_StrnCmp(buff, prefix, sizeof(prefix) - 1)
+#define Iris_Terminate()                 exit(-1)
+#define Iris_Panic(...)                  do {                     \
   printf(IRIS_ERR IRIS_ANSI_RES "[%s:%i]: ", __FILE__, __LINE__); \
   printf(__VA_ARGS__);                                            \
   printf("!\n");                                                  \
   exit(-1);                                                       \
 } while(false)
-#define Iris_Diagnostic($type, $sufix, $loc, ...) do {                   \
-  printf($type "[" $sufix "]" IRIS_ANSI_RES);                            \
-  printf("[%s:%li:%li]: ", ($loc)->path.buff, ($loc)->row, ($loc)->col); \
-  printf(__VA_ARGS__);                                                   \
-  printf("!\n");                                                         \
-  exit(0);                                                               \
+#define Iris_Diagnostic(type, sufix, loc, ...) do {                   \
+  printf(type "[" sufix "]" IRIS_ANSI_RES);                           \
+  printf("[%s:%li:%li]: ", (loc)->path.buff, (loc)->row, (loc)->col); \
+  printf(__VA_ARGS__);                                                \
+  printf("!\n");                                                      \
+  exit(-1);                                                           \
+} while(false)
+
+#define Iris_StringChopN(str, n) do { \
+  if(n > str.len) str.len = 0;        \
+  else str.len -= n;                  \
+  str.buff[str.len] = '\0';           \
 } while(false)
 
 typedef struct

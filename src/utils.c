@@ -11,7 +11,7 @@ Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path)
   Iris_Source src = {0};
   FILE* file = fopen(path->buff, "rb");
 
-  if(!file) Iris_Panic("could not open \"%.*s\"", Iris_As(i32_t, path->len), path->buff);
+  if(!file) Iris_Panic("failed to open \"%.*s\"", Iris_As(i32_t, path->len), path->buff);
 
   fseek(file, 0, SEEK_END);
   src.cap = Iris_As(size_t, ftell(file));
@@ -19,7 +19,7 @@ Iris_Source Iris_LoadSource(Iris_Arena* arena, const Iris_String* path)
   fseek(file, 0, SEEK_SET);
 
   src.buff = Iris_ArenaAlloc(arena, src.cap);
-  if(!src.buff) Iris_Panic("could not allocate buffer for module \"%.*s\"", Iris_As(i32_t, path->len), path->buff);
+  if(!src.buff) Iris_Panic("failed tp allocate buffer for module \"%.*s\"", Iris_As(i32_t, path->len), path->buff);
   src.path = *path;
 
   fread(src.buff, sizeof(char_t), src.cap, file);

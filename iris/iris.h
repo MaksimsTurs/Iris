@@ -4,6 +4,13 @@
 #include "iris/typedef.h"
 #include "iris/utils.h"
 
+#include <unistd.h>
+#include <stddef.h>
+#include <stdlib.h>
+
+// TODO: Maybe, for arrays with known max length (like module dependencies) allocate static buffer?
+//       it may use more memory but do i care?
+
 // Lexer specific structures, enums and macros.
 
 typedef enum 
@@ -21,17 +28,16 @@ Iris_Attr(packed)
   TK_IMPRT,
   TK_EXPRT,
   TK_STRCT,
+  TK_AS,
   // Literals
-  TK_LIT_NAN,
-  TK_LIT_INF,
   TK_LIT_NIL,
   TK_LIT_BOOL,
   TK_LIT_NUM,
   TK_LIT_STR,
+  TK_LIT_CHAR,
   // Words
   TK_TYPE,
   TK_IDENT,
-  TK_MODULE,
   // Punctuation
   TK_LPAR,
   TK_RPAR,
@@ -107,14 +113,15 @@ Iris_Attr(packed)
   NODE_RET,
   NODE_IF,
   NODE_FOR,
-  NODE_INDEX_ACCESS,
   NODE_MEMBER_ACCESS,
+  NODE_MEMBER_CALL,
   NODE_BIN,
   NODE_UNARY,
   NODE_FN_CALL,
   NODE_IDENT,
   NODE_LIT_STRCT,
   NODE_LIT_ARR,
+  NODE_LIT_STR,
   NODE_LIT,
 } Iris_NodeKind;
 
@@ -152,6 +159,7 @@ typedef enum
 Iris_Attr(packed)
 {
   TP_UNKNOWN = -1,
+  TP_CHAR,
   TP_BOOL,
   TP_I8,
   TP_I16,
@@ -167,19 +175,6 @@ Iris_Attr(packed)
 
 typedef struct
 {
-  Iris_TypeKind kind;
-  size_t        size;
-  bool_t        is_signed:1;
-  union
-  {
-    ptr_t base;
-    ptr_t fn;
-    ptr_t strct;
-  } as;
-} Iris_Type;
-
-typedef struct
-{
   ptr_t* buff;
   size_t cap;
   size_t len;
@@ -187,12 +182,30 @@ typedef struct
 
 typedef struct
 {
-  Iris_String symbol;
+  size_t        size;
+  // Data can be one of the follow thing, depend on kind:
+  //  1. If kind is TP_PTR    then data is pointer to another Iris_Type that represent base type.
+  //  2. If kind is TP_FN_PTR then data is pointer to function definition.
+  //  3. If kind is TP_STRCT  then data is pointer to struct definition.
+  ptr_t         data;
+  Iris_TypeKind kind;
+  bool_t        is_signed : 1;
+} Iris_Type;
+
+typedef struct
+{
   Iris_Type   type;
+  Iris_String symbol;
   size_t      offset;
+  // Value is used in struct literals only yet, but may be used for default values in struct definition in the future.
+  // strct A
+  // {
+  //   a: i64 = 10
+  // }
   ptr_t       val;
 } Iris_StrctMember;
 
+// TODO: Idk but your implemintation of struct may lead to value override of member "val" field of struct definition.
 typedef struct
 {
   Iris_StrctMember* buff;
@@ -203,9 +216,12 @@ typedef struct
 typedef struct
 {
   Iris_Type type;
+  // Needed to access string literal.
+  size_t    label;
   union
   {
     Iris_Token        num;
+    Iris_Token        str;
     Iris_Nodes        arr;
     Iris_StrctMembers strct;
   } as;
@@ -228,20 +244,13 @@ typedef struct
 
 typedef struct 
 {
-  ptr_t       def;
-  Iris_String symbol;
-  Iris_Nodes  nodes;
+  ptr_t      def;
+  Iris_Nodes args;
 } Iris_FnCallExpr;
 
 typedef struct
 {
-  ptr_t var;
-  ptr_t index;
-} Iris_IndexAccesExpr;
-
-typedef struct
-{
-  ptr_t            def;
+  ptr_t            var;
   Iris_StrctMember member;
 } Iris_StrctMemberAccessExpr;
 
@@ -253,17 +262,17 @@ typedef struct
 
 typedef struct
 {
-  ptr_t         cond;
   Iris_BodyStmt body;
   Iris_Nodes    next_conds;
+  ptr_t         cond;
 } Iris_IfStmt;
 
 typedef struct
 {
+  Iris_BodyStmt body;
   ptr_t         init;
   ptr_t         cond;
   ptr_t         inc;
-  Iris_BodyStmt body;
 } Iris_ForStmt;
 
 typedef struct
@@ -275,11 +284,11 @@ typedef struct
 
 typedef struct 
 {
+  Iris_String   symbol;
   Iris_BodyStmt body;
   Iris_Type     ret_type;
-  Iris_String   symbol;
-  i8_t          args_count;
-  bool_t        is_type : 1;
+  size_t        args_count;
+  bool_t        is_decl : 1;
 } Iris_FnDefStmt;
 
 typedef struct 
@@ -287,9 +296,9 @@ typedef struct
   Iris_Type   type;
   Iris_String symbol; 
   ptr_t       val;
-  bool_t      is_local;
-  bool_t      is_namespace;
-  bool_t      is_arg;
+  bool_t      is_local     : 1;
+  bool_t      is_namespace : 1;
+  bool_t      is_arg       : 1;
 } Iris_VarStmt;
 
 typedef struct 
@@ -298,19 +307,19 @@ typedef struct
   Iris_Location   loc;
   union
   {
-    Iris_IndexAccesExpr index_access;
     Iris_StrctMemberAccessExpr member_access;
-    Iris_StrctDefStmt strct_def;
-    Iris_LitExpr     lit;
-    Iris_BinExpr     bin;
-    Iris_UnaryExpr   unary;
-    Iris_FnCallExpr  fn_call;
-    Iris_BodyStmt    body;
-    Iris_FnDefStmt   fn_def;
-    Iris_VarStmt     var;
-    Iris_IfStmt      branch;
-    Iris_ForStmt     loop;
-    ptr_t            ret;
+    Iris_LitExpr               lit;
+    Iris_BinExpr               bin;
+    Iris_UnaryExpr             unary;
+    Iris_FnCallExpr            fn_call;
+    ptr_t                      ident;
+    Iris_StrctDefStmt          strct_def;
+    Iris_BodyStmt              body;
+    Iris_FnDefStmt             fn_def;
+    Iris_VarStmt               var;
+    Iris_IfStmt                branch;
+    Iris_ForStmt               loop;
+    ptr_t                      ret;
   } as;
 } Iris_Node;
 
@@ -329,32 +338,12 @@ typedef struct
 
 // Sema specific structures, enums and macros.
 
-#define Iris_SemaIsInt($kind)   ($kind == TP_BOOL || $kind == TP_I8 || $kind == TP_I16 || $kind == TP_I32 || $kind == TP_I64 || $kind == TP_PTR || $kind == TP_FN_PTR)
-#define Iris_SemaIsFloat($kind) ($kind == TP_F32 || $kind == TP_F64)
+#define Iris_SemaIsInt(kind)   (kind == TP_BOOL || kind == TP_CHAR || kind == TP_I8 || kind == TP_I16 || kind == TP_I32 || kind == TP_I64 || kind == TP_PTR || kind == TP_FN_PTR)
+#define Iris_SemaIsFloat(kind) (kind == TP_F32 || kind == TP_F64)
 
 // Module specific structures, enums and macros.
 
-typedef enum
-Iris_Attr(packed)
-{
-  IMPRT_UNKNOWN = -1,
-  IMPRT_MOD,
-  IMPRT_STD,
-  IMPRT_NATIVE,
-  IMPRT_NATIVE_SYS
-} Iris_ImprtKind;
-
-typedef struct
-{
-  Iris_Node* node;
-} Iris_Exprt;
-
-typedef struct
-{
-  Iris_Exprt* buff;
-  size_t      cap;
-  size_t      len;
-} Iris_Exprts;
+#define IRIS_MODULE_INVALID_ID UINT16_MAX - 1
 
 typedef struct
 {
@@ -366,11 +355,12 @@ typedef struct
 typedef struct
 {
   size_t            id;
+  Iris_String       name;
   Iris_Source       src;
   Iris_Lexer        lex;
   Iris_Parser       parser;
   Iris_Dependencies deps;
-  Iris_Exprts       exprts;
+  Iris_Nodes        exprts;
 } Iris_Module;
 
 typedef struct
@@ -397,9 +387,9 @@ typedef struct
 #define IRIS_DEF_ARENA_SIZE 512
 #define IRIS_DEF_ARRAY_CAP  2
 
-#define Iris_HasFlag($flags, $flag) ($flags & (1 << ($flag)))
-#define Iris_SetFlag($flags, $flag) ($flags |= (1 << ($flag)))
-#define Iris_HasTarget($flags) (Iris_HasFlag($flags, TARGET_LINUX_X86_64) || Iris_HasFlag($flags, TARGET_WIN_X86_64))
+#define Iris_HasFlag(flags, flag) (flags & (1 << (flag)))
+#define Iris_SetFlag(flags, flag) (flags |= (1 << (flag)))
+#define Iris_HasTarget(flags) (Iris_HasFlag(flags, TARGET_LINUX_X86_64) || Iris_HasFlag(flags, TARGET_WIN_X86_64))
 
 typedef enum
 Iris_Attr(packed)
@@ -414,7 +404,8 @@ Iris_Attr(packed)
 typedef struct
 {
   Iris_String path;
-  bool_t      is_sys;
+  bool_t      is_sys : 1;
+  bool_t      is_dyn : 1;
 } Iris_NativeLibrary;
 
 typedef struct

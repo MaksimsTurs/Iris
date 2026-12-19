@@ -1,15 +1,18 @@
 #include "iris/mem.h"
 #include "iris/utils.h"
 
-#define Iris_ArenaHasMemory($arena, $needed) ((($arena)->used + ($needed)) <= ($arena)->allocated)
+#define Iris_ArenaHasMemory(arena, needed) (arena->used + needed <= arena->allocated)
 
 static Iris_Arena* Iris_ArenaFindFree(Iris_Arena* arena, size_t size)
 {
   while(arena)
   {
-    if(Iris_ArenaHasMemory(arena, size)) break;
-    else if(arena->next != null)         arena = arena->next;
-    else                                 arena = null;
+    if(Iris_ArenaHasMemory(arena, size))
+      break;
+    else if(arena->next != null)
+      arena = arena->next;
+    else
+      arena = null;
   }
 
   return arena;
@@ -19,7 +22,8 @@ Iris_Arena* Iris_ArenaNew(size_t size)
 {
   Iris_Arena* arena = malloc(sizeof(Iris_Arena) + size);
   
-  if(!arena) return null;
+  if(!arena)
+    return null;
 
   arena->buff = Iris_As(ptr_t, arena + 1);
   arena->allocated = size;
@@ -41,13 +45,18 @@ ptr_t Iris_ArenaAlloc(Iris_Arena* arena, size_t size)
   if(!tmp)
   {
     tmp = Iris_ArenaNew(arena->allocated * 2);
-    if(!tmp) return null;
+    
+    if(!tmp)
+      return null;
+    
     arena->tail->next = tmp;
     arena->tail = tmp;
   }
 
-  if(tmp->allocated < size) return null;
-  addr = tmp->buff + tmp->used;
+  if(tmp->allocated < size) 
+    return null;
+  
+  addr = Iris_As(u8_t*, tmp->buff) + tmp->used;
   tmp->used += size;
 
   return addr;

@@ -1,23 +1,23 @@
 #include "iris/codegen.h"
 
-#define Iris_CodegenIsComparison($kind) ($kind == OP_EQ || $kind == OP_EGT || $kind == OP_ELT || $kind == OP_GT || $kind == OP_LT)
-#define Iris_NextTmpL($iris) ++$iris->codegen.label
-// TODO: Maybe use write syscall directly?
-#define Iris_Write($iris, $text)               fwrite($text, 1, sizeof($text) - 1, $iris->codegen.out)
-#define Iris_WriteN($iris, $text, $n)          fwrite($text, $n, sizeof($text) - 1, $iris->codegen.out)
-#define Iris_WriteFmt($iris, ...)              fprintf(($iris)->codegen.out, __VA_ARGS__)
-#define Iris_WriteNL($iris, $text)             do { Iris_Write($iris, $text); Iris_Write($iris, "\n"); } while(false)
-#define Iris_WriteNNL($iris, $text, $n)        do { Iris_WriteN($iris, $text, $n); Iris_Write($iris, "\n"); } while(false)
-#define Iris_WriteFmtNL($iris, ...)            do { Iris_WriteFmt($iris, __VA_ARGS__); Iris_Write($iris, "\n"); } while(false)
-#define Iris_WriteTmpL($iris, $label)          Iris_WriteFmt($iris, "%%.%li", $label);
-#define Iris_WriteSymL($iris, $sym, $is_local) Iris_WriteFmt($iris, "%c%s", $is_local ? '%' : '$', $sym.buff)
-#define Iris_WriteNumLit($iris, $lit) do {                                          \
- if(Iris_SemaIsFloat($lit.type.kind))                                               \
-    Iris_WriteFmt($iris, "%s%.*s",                                                  \
-      $lit.type.kind == TP_F32 ? "s_" : "d_",                                       \
-      Iris_As(i32_t, $lit.as.num.len), $lit.as.num.ptr);                            \
-  else                                                                              \
-    Iris_WriteFmt($iris, "%.*s", Iris_As(i32_t, $lit.as.num.len), $lit.as.num.ptr); \
+#define Iris_CodegenIsComparison(kind)      (kind == OP_EQ || kind == OP_EGT || kind == OP_ELT || kind == OP_GT || kind == OP_LT)
+#define Iris_NextTmpL(iris)                 ++iris->codegen.label
+#define Iris_Write(iris, text)              fwrite(text, 1, sizeof(text) - 1, iris->codegen.out)
+#define Iris_WriteFmt(iris, ...)            fprintf(iris->codegen.out, __VA_ARGS__)
+#define Iris_WriteNL(iris, text)            do { Iris_Write(iris, text); Iris_Write(iris, "\n"); } while(false)
+#define Iris_WriteFmtNL(iris, ...)          do { Iris_WriteFmt(iris, __VA_ARGS__); Iris_Write(iris, "\n"); } while(false)
+#define Iris_WriteTmpL(iris, label)         Iris_WriteFmt(iris, "%%.%li", label);
+#define Iris_WriteSymL(iris, sym, is_local) Iris_WriteFmt(iris, "%c%s", is_local ? '%' : '$', sym.buff)
+#define Iris_WriteNumLit(iris, lit) do {                                           \
+ if(Iris_SemaIsFloat(lit.type.kind))                                               \
+    Iris_WriteFmt(iris, "%s%.*s",                                                  \
+      lit.type.kind == TP_F32 ? "s_" : "d_",                                       \
+      Iris_As(i32_t, lit.as.num.len), lit.as.num.ptr);                             \
+  else                                                                             \
+    if(lit.type.kind == TP_CHAR)                                                   \
+      Iris_WriteFmt(iris, "%i", *lit.as.num.ptr);                                  \
+    else                                                                           \
+      Iris_WriteFmt(iris, "%.*s", Iris_As(i32_t, lit.as.num.len), lit.as.num.ptr); \
 } while(false)
 
 static const char_t* Iris_CodegenTypeToQbeLoad(const Iris_Type* type)
@@ -127,7 +127,8 @@ static const char_t* Iris_CodegenTypeToQbeType(const Iris_Type* type)
   switch(type->kind)
   {
     case TP_I8:
-    case TP_BOOL:   return "b";
+    case TP_BOOL:
+    case TP_CHAR:   return "b";
     case TP_I16:    return "h";
     case TP_I32:    return "w";
     case TP_I64:
@@ -135,7 +136,29 @@ static const char_t* Iris_CodegenTypeToQbeType(const Iris_Type* type)
     case TP_FN_PTR: return "l";
     case TP_F32:    return "s";
     case TP_F64:    return "d";
-    case TP_VOID:
+    case TP_VOID:   return "";
+    case TP_STRCT:
+    case TP_UNKNOWN:
+    default:
+      Iris_Panic("failed to convert iris type \"%i\" to qbe type", type->kind);
+  }
+}
+
+static const char_t* Iris_CodegenTypeToQbeWideType(const Iris_Type* type)
+{
+  switch(type->kind)
+  {
+    case TP_I8:
+    case TP_BOOL:
+    case TP_CHAR:
+    case TP_I16:
+    case TP_I32:    return "w";
+    case TP_I64:
+    case TP_PTR:
+    case TP_FN_PTR: return "l";
+    case TP_F32:    return "s";
+    case TP_F64:    return "d";
+    case TP_VOID:   return "";
     case TP_STRCT:
     case TP_UNKNOWN:
     default:
@@ -145,23 +168,11 @@ static const char_t* Iris_CodegenTypeToQbeType(const Iris_Type* type)
 
 static const char_t* Iris_CodegenTypeToQbeAlloc(const Iris_Type* type)
 {
-  switch(type->kind)
-  {
-    case TP_BOOL:
-    case TP_I8:
-    case TP_I16:
-    case TP_I32:
-    case TP_F32:    return "alloc4";
-    case TP_I64:
-    case TP_PTR:
-    case TP_FN_PTR: 
-    case TP_F64:    return "alloc8";
-    case TP_VOID:
-    case TP_UNKNOWN:
-    case TP_STRCT:
-    default:
-      Iris_Panic("failed to convert iris type \"%i\" to qbe alloc instruction", type->kind);
-  }
+  if(type->size < 8)
+    return "alloc8";
+  if(type->size < 4)
+    return "alloc4";
+  return "alloc16";
 }
 
 static const char_t* Iris_CodegenTypeToQbeStore(const Iris_Type* type)
@@ -169,7 +180,8 @@ static const char_t* Iris_CodegenTypeToQbeStore(const Iris_Type* type)
   switch(type->kind)
   {
     case TP_I8:
-    case TP_BOOL:   return "storeb";
+    case TP_BOOL:
+    case TP_CHAR:   return "storeb";
     case TP_I16:    return "storeh";
     case TP_I32:    return "storew";
     case TP_I64:
@@ -190,10 +202,10 @@ static size_t Iris_CodegenGenerateExpr(Iris* iris, Iris_Node* node)
   Iris_Node* tmp = null;
   Iris_Type ty = {0};
   size_t labels[IRIS_MAX_FN_ARGS] = {0};
+  size_t label = 0;
   size_t l1 = 0;
   size_t l2 = 0;
   size_t l3 = 0;
-  size_t label = 0;
 
   if(node->kind == NODE_BIN)
   {
@@ -202,16 +214,68 @@ static size_t Iris_CodegenGenerateExpr(Iris* iris, Iris_Node* node)
       tmp = node->as.bin.ls;
 
       if(tmp->kind == NODE_UNARY && tmp->as.unary.op == OP_DEREF)
-        l1 = Iris_CodegenGenerateExpr(iris, tmp->as.unary.operand);
-      else
-        l1 = Iris_CodegenGenerateExpr(iris, node->as.bin.ls);
+      {
+        if(Iris_As(Iris_Node*, tmp->as.unary.operand)->kind == NODE_MEMBER_ACCESS)
+        {
+          l1 = Iris_CodegenGenerateExpr(iris, node->as.bin.rs);
+          // TODO: Implement access to nested structure members.
+          l2 = Iris_NextTmpL(iris);
+          Iris_WriteTmpL(iris, l2);
+          Iris_WriteFmt(iris, " =%s add %zu, ", Iris_CodegenTypeToQbeType(&tmp->as.member_access.member.type), tmp->as.member_access.member.offset);
+          Iris_WriteSymL(iris, 
+            Iris_As(Iris_VarStmt*, Iris_As(Iris_Node*, tmp->as.unary.operand)->as.member_access.var)->symbol, 
+            Iris_As(Iris_VarStmt*, Iris_As(Iris_Node*, tmp->as.unary.operand)->as.member_access.var)->is_local);
+          Iris_Write(iris, "\n");
 
-      l2 = Iris_CodegenGenerateExpr(iris, node->as.bin.rs);
-      ty = Iris_SemaGetType(node->as.bin.ls);
-      Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&ty));
-      Iris_WriteTmpL(iris, l2);
-      Iris_Write(iris, ", ");
-      Iris_WriteTmpL(iris, l1);
+          ty = Iris_As(Iris_Node*, tmp->as.unary.operand)->as.member_access.member.type;
+          l3 = Iris_NextTmpL(iris);
+          Iris_WriteTmpL(iris, l3);
+          Iris_WriteFmt(iris, " =%s %s ", Iris_CodegenTypeToQbeType(&ty), Iris_CodegenTypeToQbeLoad(&ty));
+          Iris_WriteTmpL(iris, l2);
+          Iris_Write(iris, "\n");
+
+          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&tmp->as.unary.type));
+          Iris_WriteTmpL(iris, l1);
+          Iris_Write(iris, ", ");
+          Iris_WriteTmpL(iris, l3);
+        }
+        else
+        {
+          l1 = Iris_CodegenGenerateExpr(iris, tmp->as.unary.operand);
+          l2 = Iris_CodegenGenerateExpr(iris, node->as.bin.rs);
+          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&tmp->as.unary.type));
+          Iris_WriteTmpL(iris, l2);
+          Iris_Write(iris, ", ");
+          Iris_WriteTmpL(iris, l1);
+        }
+      }
+      else
+      {
+        l1 = Iris_CodegenGenerateExpr(iris, node->as.bin.rs);
+       
+        if(tmp->kind == NODE_MEMBER_ACCESS)
+        {
+          // TODO: Implement access to nested structure members.
+          l2 = Iris_NextTmpL(iris);
+          Iris_WriteTmpL(iris, l2);
+          Iris_WriteFmt(iris, " =%s add %zu, ", Iris_CodegenTypeToQbeType(&tmp->as.member_access.member.type), tmp->as.member_access.member.offset);
+          Iris_WriteSymL(iris, Iris_As(Iris_VarStmt*, tmp->as.member_access.var)->symbol, Iris_As(Iris_VarStmt*, tmp->as.member_access.var)->is_local);
+          Iris_Write(iris, "\n");
+
+          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&tmp->as.member_access.member.type));
+          Iris_WriteTmpL(iris, l1);
+          Iris_Write(iris, ", ");
+          Iris_WriteTmpL(iris, l2);
+        }
+        else if(tmp->kind == NODE_IDENT)
+        {
+          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&ty));
+          Iris_WriteTmpL(iris, l1);
+          Iris_Write(iris, ", ");
+          Iris_WriteSymL(iris, tmp->as.var.symbol, tmp->as.var.is_local);
+        }
+      }
+
       Iris_Write(iris, "\n");
       label = l1;
     }
@@ -239,7 +303,7 @@ static size_t Iris_CodegenGenerateExpr(Iris* iris, Iris_Node* node)
       l2 = Iris_CodegenGenerateExpr(iris, node->as.bin.rs);
       l3 = Iris_NextTmpL(iris);
       Iris_WriteTmpL(iris, l3);
-     
+
       if(Iris_CodegenIsComparison(node->as.bin.op))
         Iris_WriteFmt(iris, " =%s %s%s ", "l", Iris_CodegenBinOpToQbeOp(&node->as.bin.type, node->as.bin.op), Iris_CodegenTypeToQbeType(&node->as.bin.type));
       else
@@ -257,99 +321,139 @@ static size_t Iris_CodegenGenerateExpr(Iris* iris, Iris_Node* node)
     l1 = Iris_NextTmpL(iris);
     tmp = node->as.unary.operand;
 
-    if(node->as.unary.op == OP_NEG)
+    if(node->as.unary.op == OP_NEG || node->as.unary.op == OP_NOT || node->as.unary.op == OP_DEREF)
     {
       l2 = Iris_CodegenGenerateExpr(iris, tmp);
       Iris_WriteTmpL(iris, l1);
-      Iris_WriteFmt(iris, " =%s neg ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
+      
+      if(node->as.unary.op == OP_NEG)
+        Iris_WriteFmt(iris, " =%s neg ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
+      else if(node->as.unary.op == OP_NOT)
+        Iris_WriteFmt(iris, " =%s ceqw 0, ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
+      else
+        Iris_WriteFmt(iris, " =%s %s ", Iris_CodegenTypeToQbeType(&node->as.unary.type), Iris_CodegenTypeToQbeLoad(&node->as.unary.type));
+      
       Iris_WriteTmpL(iris, l2);
     }
-    else if(node->as.unary.op == OP_NOT)
+    else
     {
-      l2 = Iris_CodegenGenerateExpr(iris, tmp);
-      Iris_WriteTmpL(iris, l1);
-      Iris_WriteFmt(iris, " =%s ceqw ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
-      Iris_WriteTmpL(iris, l2);
-      Iris_Write(iris, ", 0");
-    }
-    else if(node->as.unary.op == OP_DEREF)
-    {
-      l2 = Iris_CodegenGenerateExpr(iris, tmp);
-      Iris_WriteTmpL(iris, l1);
-      Iris_WriteFmt(iris, " =%s %s ", Iris_CodegenTypeToQbeType(&node->as.unary.type), Iris_CodegenTypeToQbeLoad(&node->as.unary.type));
-      Iris_WriteTmpL(iris, l2);
-    }
-    else if(node->as.unary.op == OP_REF)
-    {
-      Iris_WriteTmpL(iris, l1);
-      Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
-      Iris_WriteSymL(iris, tmp->as.var.symbol, tmp->as.var.is_local);
+      // TODO: Implement access to nested structure members.
+      if(tmp->kind == NODE_MEMBER_ACCESS)
+      {
+        l1 = Iris_NextTmpL(iris);
+        Iris_WriteTmpL(iris, l1);
+        Iris_WriteFmt(iris, " =l add %zu, ", tmp->as.member_access.member.offset);
+        Iris_WriteSymL(iris, Iris_As(Iris_VarStmt*, tmp->as.member_access.var)->symbol, Iris_As(Iris_VarStmt*, tmp->as.member_access.var)->is_local);
+      }
+      else
+      {
+        Iris_WriteTmpL(iris, l1);
+        Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&node->as.unary.type));
+        Iris_WriteSymL(iris, tmp->as.var.symbol, tmp->as.var.is_local);
+      }
     }
 
     label = l1;
     Iris_Write(iris, "\n");
   }
-  else if(node->kind == NODE_MEMBER_ACCESS)
+  else if(node->kind == NODE_MEMBER_ACCESS || node->kind == NODE_MEMBER_CALL)
   {
+    // TODO: Implement access to nested structure members.
     l1 = Iris_NextTmpL(iris);
     Iris_WriteTmpL(iris, l1);
-    Iris_WriteFmt(iris, " =l add ");
-    Iris_WriteFmt(iris, "%li", node->as.member_access.member.offset);
-    Iris_Write(iris, ", ");
-    Iris_WriteSymL(iris, Iris_As(Iris_StrctDefStmt*, node->as.member_access.def)->symbol, false);
+    Iris_WriteFmt(iris, " =l add %zu, ", node->as.member_access.member.offset);
+    Iris_WriteSymL(iris, Iris_As(Iris_VarStmt*, node->as.member_access.var)->symbol, Iris_As(Iris_VarStmt*, node->as.member_access.var)->is_local);
     Iris_Write(iris, "\n");
 
     l2 = Iris_NextTmpL(iris);
     Iris_WriteTmpL(iris, l2);
-    Iris_WriteFmt(iris, " =%s %s %%.%li", Iris_CodegenTypeToQbeType(&node->as.member_access.member.type), Iris_CodegenTypeToQbeLoad(&node->as.member_access.member.type), l1);
-    Iris_Write(iris, "\n");
+    Iris_WriteFmtNL(iris, " =%s %s %%.%li", Iris_CodegenTypeToQbeType(&node->as.member_access.member.type), Iris_CodegenTypeToQbeLoad(&node->as.member_access.member.type), l1);
     label = l2;
+
+    if(node->kind == NODE_MEMBER_CALL)
+    {
+      tmp = node->as.member_access.member.val;
+      
+      for(size_t i = 0; i < tmp->as.fn_call.args.len; i++)
+        labels[i] = Iris_CodegenGenerateExpr(iris, tmp->as.fn_call.args.buff[i]);
+      
+      if(Iris_As(Iris_FnDefStmt*, tmp->as.fn_call.def)->ret_type.kind != TP_VOID)
+      {
+        l1 = Iris_NextTmpL(iris);
+        Iris_WriteTmpL(iris, l1);
+        Iris_WriteFmt(iris, " =%s ", Iris_CodegenTypeToQbeType(&Iris_As(Iris_FnDefStmt*, tmp->as.fn_call.def)->ret_type));
+      }
+      
+      Iris_Write(iris, "call ");
+      Iris_WriteTmpL(iris, label);
+      Iris_Write(iris, "(");
+      
+      for(size_t i = 0; i < tmp->as.fn_call.args.len; i++)
+      {
+        if(i > 0) Iris_Write(iris, ", ");
+        ty = Iris_SemaGetType(tmp->as.fn_call.args.buff[i]);
+        Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeWideType(&ty));
+        Iris_WriteTmpL(iris, labels[i]);
+      }
+
+      label = l1;
+      Iris_Write(iris, ")\n");
+    }
   }
   else if(node->kind == NODE_FN_CALL)
   {
-    for(size_t i = 0; i < node->as.fn_call.nodes.len; i++)
-      labels[i] = Iris_CodegenGenerateExpr(iris, node->as.fn_call.nodes.buff[i]);
+    for(size_t i = 0; i < node->as.fn_call.args.len; i++)
+      labels[i] = Iris_CodegenGenerateExpr(iris, node->as.fn_call.args.buff[i]);
 
-    l1 = Iris_NextTmpL(iris);
-    Iris_WriteTmpL(iris, l1);
-    Iris_WriteFmt(iris, " =%s call ", Iris_CodegenTypeToQbeType(&Iris_As(Iris_Node*, node->as.fn_call.def)->as.fn_def.ret_type));
-    Iris_WriteSymL(iris, node->as.fn_call.symbol, false);
+    if(Iris_As(Iris_FnDefStmt*, node->as.fn_call.def)->ret_type.kind != TP_VOID)
+    {
+      label = Iris_NextTmpL(iris);
+      Iris_WriteTmpL(iris, l1);
+      Iris_WriteFmt(iris, " =%s ", Iris_CodegenTypeToQbeType(&Iris_As(Iris_FnDefStmt*, node->as.fn_call.def)->ret_type));
+    }
+
+    Iris_Write(iris, "call ");
+    Iris_WriteSymL(iris, Iris_As(Iris_FnDefStmt*, node->as.fn_call.def)->symbol, false);
     Iris_Write(iris, "(");
     
-    for(size_t i = 0; i < node->as.fn_call.nodes.len; i++)
+    for(size_t i = 0; i < node->as.fn_call.args.len; i++)
     {
       if(i > 0) Iris_Write(iris, ", ");
-      tmp = node->as.fn_call.nodes.buff[i];
+      tmp = node->as.fn_call.args.buff[i];
       ty = Iris_SemaGetType(tmp);
-      Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeType(&ty));
+      Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeWideType(&ty));
       Iris_WriteTmpL(iris, labels[i]);
     }
     
     Iris_WriteNL(iris, ")");
-    label = l1;
   }
   else if(node->kind == NODE_IDENT)
   {
-    l1 = Iris_NextTmpL(iris);
-    Iris_WriteTmpL(iris, l1);
+    tmp = node->as.ident;
+    label = Iris_NextTmpL(iris);
+    Iris_WriteTmpL(iris, label);
     
-    if(!node->as.var.is_arg)
-      Iris_WriteFmt(iris, " =%s %s ", Iris_CodegenTypeToQbeType(&node->as.var.type), Iris_CodegenTypeToQbeLoad(&node->as.var.type));
+    if(tmp->as.var.is_arg)
+      Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&tmp->as.var.type));
     else
-      Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&node->as.var.type));
+      Iris_WriteFmt(iris, " =%s %s ", Iris_CodegenTypeToQbeType(&tmp->as.var.type), Iris_CodegenTypeToQbeLoad(&tmp->as.var.type));
     
-    Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+    Iris_WriteSymL(iris, tmp->as.var.symbol, tmp->as.var.is_local);
     Iris_Write(iris, "\n");
-    label = l1;
+  }
+  else if(node->kind == NODE_LIT_STR)
+  {
+    label = Iris_NextTmpL(iris);
+    Iris_WriteTmpL(iris, label);
+    Iris_WriteFmtNL(iris, " =l copy $.%zu", node->as.lit.label);
   }
   else if(node->kind == NODE_LIT)
   {
-    l1 = Iris_NextTmpL(iris);
-    Iris_WriteTmpL(iris, l1);
+    label = Iris_NextTmpL(iris);
+    Iris_WriteTmpL(iris, label);
     Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&node->as.lit.type));
     Iris_WriteNumLit(iris, node->as.lit);
     Iris_Write(iris, "\n");
-    label = l1;
   }
   
   return label;
@@ -371,18 +475,13 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
       Iris_CodegenGenerateExpr(iris, node->as.body.nodes.buff[i]);
     }
   }
-  else if(node->kind == NODE_DEF_FN && !node->as.fn_def.is_type)
+  else if(node->kind == NODE_DEF_FN && !node->as.fn_def.is_decl)
   {
-    // TODO: Add exprt attribute.
-    Iris_Write(iris, "export function ");
-    
-    if(node->as.fn_def.ret_type.kind != TP_VOID) 
-      Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeType(&node->as.fn_def.ret_type));
-
+    Iris_WriteFmt(iris, "export function %s ", Iris_CodegenTypeToQbeType(&node->as.fn_def.ret_type));
     Iris_WriteSymL(iris, node->as.fn_def.symbol, false);
     Iris_Write(iris, "(");
   
-    for(i8_t i = 0; i < node->as.fn_def.args_count; i++)
+    for(size_t i = 0; i < node->as.fn_def.args_count; i++)
     {
       if(i > 0) Iris_Write(iris, ", ");
       tmp = node->as.fn_def.body.nodes.buff[i];
@@ -390,8 +489,7 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
       Iris_WriteSymL(iris, tmp->as.var.symbol, true);
     }
 
-    Iris_WriteNL(iris, ")");
-    Iris_WriteNL(iris, "{");
+    Iris_WriteNL(iris, ") {");
     Iris_WriteNL(iris, "@start");
 
     for(size_t i = 0; i < node->as.fn_def.body.nodes.len; i++)
@@ -400,9 +498,7 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
       Iris_CodegenGenerateExpr(iris, node->as.fn_def.body.nodes.buff[i]);
     }
 
-    if(node->as.fn_def.ret_type.kind == TP_VOID)
-      Iris_WriteNL(iris, "ret");
-
+    if(node->as.fn_def.ret_type.kind == TP_VOID) Iris_WriteNL(iris, "ret");
     Iris_WriteNL(iris, "}");
   }
   else if(node->kind == NODE_FOR)
@@ -498,53 +594,75 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
       Iris_WriteFmtNL(iris, "@L%li", l2);
     }
   }
-  else if(node->kind == NODE_VAR)
+  else if(node->kind == NODE_VAR && !node->as.var.is_arg)
   {
-    if(node->as.var.val)
+    tmp = node->as.var.val;
+    Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+    Iris_Write(iris, " =l ");
+    
+    if(node->as.var.type.kind == TP_STRCT)
     {
-      tmp = node->as.var.val;
-      Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
-      Iris_Write(iris, " =l ");
+      Iris_WriteFmtNL(iris, "%s %li", "alloc8", tmp->as.lit.type.size);
       
-      if(tmp->kind == NODE_LIT_ARR)
+      for(size_t i = 0; i < tmp->as.lit.as.strct.len; i++)
       {
-        Iris_WriteFmtNL(iris, "%s %li", Iris_CodegenTypeToQbeAlloc(&node->as.var.type), tmp->as.lit.as.arr.len);
-
-        for(size_t i = 0; i < tmp->as.lit.as.arr.len; i++)
-        {
-          // TODO: Somehow distinguish between arrays and pointers.
-          if(i > 0) Iris_Write(iris, "\n");
-          // Copy offset.
-          l1 = Iris_NextTmpL(iris);
-          Iris_WriteTmpL(iris, l1);
-          Iris_WriteFmtNL(iris, " =%s copy %li", Iris_CodegenTypeToQbeType(&node->as.var.type), i * Iris_As(Iris_Type*, node->as.var.type.as.base)->size);
-          // Calc offset.
-          l2 = Iris_NextTmpL(iris);
-          Iris_WriteTmpL(iris, l2);
-          Iris_WriteFmt(iris, " =%s add ", Iris_CodegenTypeToQbeType(&node->as.var.type));
-          Iris_WriteTmpL(iris, l1);
-          Iris_Write(iris, ", ");
-          Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
-          Iris_WriteNL(iris, "");
-          // Store the value into this offset.
-          l3 = Iris_CodegenGenerateExpr(iris, tmp->as.lit.as.arr.buff[i]);
-          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&node->as.var.type));
-          Iris_WriteTmpL(iris, l3);
-          Iris_Write(iris, ", ");
-          Iris_WriteTmpL(iris, l2);
-        }
-      }
-      else
-      {
-        Iris_WriteFmtNL(iris, "%s 1", Iris_CodegenTypeToQbeAlloc(&node->as.var.type));
-        l1 = Iris_CodegenGenerateExpr(iris, node->as.var.val);
-        Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&node->as.var.type));
-        Iris_WriteTmpL(iris, l1);
-        Iris_WriteFmt(iris, ", ");
+        l1 = Iris_CodegenGenerateExpr(iris, tmp->as.lit.as.strct.buff[i].val);
+        l2 = Iris_NextTmpL(iris);
+        Iris_WriteTmpL(iris, l2);
+        Iris_WriteFmt(iris, " =%s add ", Iris_CodegenTypeToQbeType(&tmp->as.lit.as.strct.buff[i].type));
         Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+        Iris_WriteFmtNL(iris, ", %zu", tmp->as.lit.as.strct.buff[i].offset);
+        Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&tmp->as.lit.as.strct.buff[i].type));
+        Iris_WriteTmpL(iris, l1);
+        Iris_Write(iris, ", ");
+        Iris_WriteTmpL(iris, l2);
+        if(i + 1 < tmp->as.lit.as.strct.len) Iris_Write(iris, "\n");
       }
     }
-    
+    else if(tmp->kind == NODE_LIT_STR)
+    {
+      Iris_WriteFmtNL(iris, "%s 1", "alloc8");
+      
+      Iris_WriteFmt(iris, "storel .%zu, ", tmp->as.lit.label);
+      Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+    }
+    else if(tmp->kind == NODE_LIT_ARR)
+    {
+      Iris_WriteFmtNL(iris, "%s %li", Iris_CodegenTypeToQbeAlloc(&node->as.var.type), tmp->as.lit.as.arr.len);
+
+      for(size_t i = 0; i < tmp->as.lit.as.arr.len; i++)
+      {
+        // TODO: Somehow distinguish between arrays and pointers.
+        if(i > 0) Iris_Write(iris, "\n");
+        // Copy offset.
+        l1 = Iris_NextTmpL(iris);
+        Iris_WriteTmpL(iris, l1);
+        Iris_WriteFmtNL(iris, " =%s copy %li", Iris_CodegenTypeToQbeType(&node->as.var.type), i * Iris_As(Iris_Type*, node->as.var.type.data)->size);
+        // Calc offset.
+        l2 = Iris_NextTmpL(iris);
+        Iris_WriteTmpL(iris, l2);
+        Iris_WriteFmt(iris, " =%s add ", Iris_CodegenTypeToQbeType(&node->as.var.type));
+        Iris_WriteTmpL(iris, l1);
+        Iris_Write(iris, ", ");
+        Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+        Iris_WriteNL(iris, "");
+        // Store the value into this offset.
+        l3 = Iris_CodegenGenerateExpr(iris, tmp->as.lit.as.arr.buff[i]);
+        Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&node->as.var.type));
+        Iris_WriteTmpL(iris, l3);
+        Iris_Write(iris, ", ");
+        Iris_WriteTmpL(iris, l2);
+      }
+    }
+    else
+    {
+      Iris_WriteFmtNL(iris, "%s 1", Iris_CodegenTypeToQbeAlloc(&node->as.var.type));
+      l1 = Iris_CodegenGenerateExpr(iris, node->as.var.val);
+      Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeStore(&node->as.var.type));
+      Iris_WriteTmpL(iris, l1);
+      Iris_WriteFmt(iris, ", ");
+      Iris_WriteSymL(iris, node->as.var.symbol, node->as.var.is_local);
+    } 
     Iris_Write(iris, "\n");
   }
   else if(node->kind == NODE_RET)
@@ -556,13 +674,46 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
   }
 }
 
+static char_t Iris_CodegenDecodeChar(const char_t* ch, size_t* i)
+{
+  if(*ch == '\\')
+  {
+    (*i)++;
+    switch(*(ch + 1))
+    {
+      case 'r':   return '\r';
+      case 'n':   return '\n';
+      case '\\':  return '\\';
+      case '\'':  return '\'';
+      case '"':   return '"';
+      default:
+        Iris_Panic("unknown escape sequence (%c)", *(ch + 1));
+    }
+  }
+ 
+  return *ch;
+}
+
 static void_t Iris_CodegenGenerateGConstants(Iris* iris, Iris_Node* node)
 {
   Iris_StrctMember member = {0};
   Iris_StrctDefStmt* namespace = null;
   Iris_Node* val = null;
 
-  if(node->kind == NODE_VAR && !node->as.var.is_local)
+  if(node->kind == NODE_LIT_STR)
+  {
+    node->as.lit.label = Iris_NextTmpL(iris);
+    Iris_WriteFmt(iris, "data $.%zu = { ", node->as.lit.label);
+    
+    for(size_t i = 0; i < node->as.lit.as.str.len; i++)
+    {
+      if(i > 0) Iris_Write(iris, ", ");
+      Iris_WriteFmt(iris, "b %i", Iris_CodegenDecodeChar(node->as.lit.as.str.ptr + i, &i));
+    }
+
+    Iris_WriteNL(iris, ", b 0 }");
+  }
+  else if(node->kind == NODE_VAR && !node->as.var.is_local)
   {
     val = node->as.var.val;
     Iris_Write(iris, "data ");
@@ -571,14 +722,25 @@ static void_t Iris_CodegenGenerateGConstants(Iris* iris, Iris_Node* node)
 
     if(node->as.var.is_namespace)
     {
-      namespace = val->as.lit.type.as.strct;
+      namespace = val->as.lit.type.data;
       
       for(size_t k = 0; k < namespace->members.len; k++)
       {
-        if(k > 0) Iris_Write(iris, ", ");
         member = namespace->members.buff[k];
-        Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeType(&member.type));
-        Iris_WriteNumLit(iris, Iris_As(Iris_Node*, member.val)->as.lit);
+        
+        if(member.type.kind == TP_STRCT) continue;
+        if(k > 0) Iris_Write(iris, ", ");
+        
+        if(member.type.kind == TP_FN_PTR)
+        {
+          Iris_WriteFmt(iris, "l ");
+          Iris_WriteSymL(iris, Iris_As(Iris_FnDefStmt*, member.type.data)->symbol, false);
+        }
+        else
+        {
+          Iris_WriteFmt(iris, "%s ", Iris_CodegenTypeToQbeType(&member.type));
+          Iris_WriteNumLit(iris, Iris_As(Iris_Node*, member.val)->as.lit);
+        }
       }
     }
     else
@@ -588,6 +750,38 @@ static void_t Iris_CodegenGenerateGConstants(Iris* iris, Iris_Node* node)
     }
 
     Iris_WriteNL(iris, " }");      
+  }
+}
+
+void_t Iris_CodegenMangleSymbols(Iris* iris)
+{
+  Iris_Module module = {0};
+  Iris_String mangled = {0};
+  Iris_Node* node = null;
+
+  for(size_t i = 0; i < iris->modules.len; i++)
+  {
+    module = iris->modules.buff[i];
+
+    for(size_t j = 0; j < module.parser.root->as.body.nodes.len; j++)
+    {
+      node = module.parser.root->as.body.nodes.buff[j];
+
+      if(node->kind == NODE_VAR)
+      {
+        mangled = Iris_StringNew(module.name.buff);
+        Iris_StringAppend(&mangled, ".");
+        Iris_StringAppend(&mangled, node->as.var.symbol.buff);
+        node->as.var.symbol = mangled;
+      }
+      else if(node->kind == NODE_DEF_FN && !node->as.fn_def.is_decl && !Iris_StrnCmp(node->as.fn_def.symbol.buff, "main", 4))
+      {
+        mangled = Iris_StringNew(module.name.buff);
+        Iris_StringAppend(&mangled, ".");
+        Iris_StringAppend(&mangled, node->as.fn_def.symbol.buff);
+        node->as.fn_def.symbol = mangled;
+      }
+    }
   }
 }
 
@@ -601,21 +795,36 @@ void_t Iris_CodegenGenerate(Iris* iris)
   Iris_StringAppend(&path, ".ssa");
 
   iris->codegen.out = fopen(path.buff, "w");
-  if(!iris->codegen.out) Iris_Panic("failed to create QBE output file \"%s\"", path.buff);
-   
+  
+  if(!iris->codegen.out)
+    Iris_Panic("failed to create QBE output file \"%s\"", path.buff);
+  
+  Iris_CodegenMangleSymbols(iris);
+
   for(size_t i = 0; i < iris->modules.len; i++)
   {
     module = iris->modules.buff[i];
-    Iris_Write(iris, "# Module: ");
-    Iris_WriteFmtNL(iris, "%s", module.src.path.buff);
+    Iris_WriteFmtNL(iris, "# Data:[%s]", module.src.path.buff);
 
     for(size_t j = 0; j < module.parser.root->as.body.nodes.len; j++)
     {
       node = module.parser.root->as.body.nodes.buff[j];
 
-      if(node->kind == NODE_VAR)
+      if(node->kind == NODE_VAR || node->kind == NODE_LIT_STR)
         Iris_CodegenGenerateGConstants(iris, node);
-      else
+    }
+  }
+
+  for(size_t i = 0; i < iris->modules.len; i++)
+  {
+    module = iris->modules.buff[i];
+    Iris_WriteFmtNL(iris, "# Code:[%s]", module.src.path.buff);
+
+    for(size_t j = 0; j < module.parser.root->as.body.nodes.len; j++)
+    {
+      node = module.parser.root->as.body.nodes.buff[j];
+
+      if(node->kind != NODE_VAR && node->kind != NODE_LIT_STR)
         Iris_CodegenGenerateStmt(iris, node);
     }
   }
