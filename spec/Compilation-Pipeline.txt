@@ -1,0 +1,16 @@
+1. Lexing
+    -> Tokens
+2. Parsing
+    -> Nodes
+3. Symbol Resolution
+    -> Patched Nodes
+5. Semantic Analysis
+    -> Type checked and Patched Nodes
+6. Codegen
+    -> QBE source code
+7. Backend
+    -> Asembly source code
+8. Assembling
+    -> Object file
+9. Linking
+    -> Executable
