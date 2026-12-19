@@ -1,6 +1,6 @@
 #include "iris/cli.h"
 
-#define IRIS_VERSION "0.3.0-alpha"
+#define IRIS_VERSION "0.4.0-alpha"
 
 // TODO: Add proper Window support.
 // TODO: Add proper MacOS support.
@@ -28,7 +28,7 @@ static const char_t* g_target_names[] = { "Linux-x86_64", "Windows-x86_64", null
   Iris_PrintSection("Build Options");                                   \
   Iris_PrintOption("out",       "Set name of the program.");            \
 } while(false)
-#define Iris_PrintTargets() for(size_t $i = 0; g_target_names[$i]; $i++) Iris_PrintText(g_target_names[$i])
+#define Iris_PrintTargets() for(size_t _i = 0; g_target_names[_i]; _i++) Iris_PrintText(g_target_names[_i])
 
 void_t Iris_Cli(Iris* iris, char_t** args, i32_t len)
 {
@@ -43,7 +43,7 @@ void_t Iris_Cli(Iris* iris, char_t** args, i32_t len)
   for(i32_t i = 1; i < len; i++)
   {
     arg_len = strlen(args[i]);
-    
+
     if(Iris_IsSomeWord(args[i], arg_len, "help"))
     {
       Iris_PrintUsage();
@@ -79,7 +79,7 @@ void_t Iris_Cli(Iris* iris, char_t** args, i32_t len)
   }
 
   if(!iris->opt.inp.len) Iris_Panic("input file was not provided");
-  
+
   if(!iris->opt.out.len) iris->opt.out = Iris_StringNew("out");
 
   if(!Iris_HasTarget(iris->opt.flags))
