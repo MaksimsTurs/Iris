@@ -5,14 +5,12 @@
 #include "iris/lexer.h"
 #include "iris/parser.h"
 
-#include <stddef.h>
-#include <unistd.h>
-
 #define IRIS_MODULE_PATH_BUFF_SIZE 4096
-#define IRIS_MODULE_INVALID_ID     UINT16_MAX
 #define IRIS_MODULE_DEF_EXPRTS_CAP 2
 #define IRIS_MODULE_DEF_DEPS_CAP   2
 
-size_t Iris_ModuleLoad(Iris* iris, const Iris_String* path);
+size_t      Iris_ModuleLoad(Iris* iris, const Iris_String* path);
+Iris_String Iris_ModuleNewPath(const Iris_String* path);
+size_t      Iris_ModuleIsLoaded(const Iris* iris, const Iris_String* path);
 
 #endif
