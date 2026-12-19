@@ -15,10 +15,30 @@
       Iris_As(i32_t, lit.as.num.len), lit.as.num.ptr);                             \
   else                                                                             \
     if(lit.type.kind == TP_CHAR)                                                   \
-      Iris_WriteFmt(iris, "%i", *lit.as.num.ptr);                                  \
+      Iris_WriteFmt(iris, "%hhd", Iris_CodegenEscapeChar(lit.as.num.ptr, null));   \
     else                                                                           \
       Iris_WriteFmt(iris, "%.*s", Iris_As(i32_t, lit.as.num.len), lit.as.num.ptr); \
 } while(false)
+
+static char_t Iris_CodegenEscapeChar(char_t* str, size_t* i)
+{
+  if(*str == '\\')
+  {
+    if(i) (*i)++;
+    str++;
+    switch(*str)
+    {
+      case 'r':  return '\r';
+      case 'n':  return '\n';
+      case '\\': return '\\';
+      case '\'': return '\'';
+      case '"':  return '\"';
+      default:   Iris_Panic("unknown escape sequence (%hdd)", *str);
+    }
+  }
+
+  return *str;
+}
 
 static const char_t* Iris_CodegenTypeToQbeLoad(const Iris_Type* type)
 {
@@ -451,7 +471,7 @@ static size_t Iris_CodegenGenerateExpr(Iris* iris, Iris_Node* node)
   {
     label = Iris_NextTmpL(iris);
     Iris_WriteTmpL(iris, label);
-    Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeType(&node->as.lit.type));
+    Iris_WriteFmt(iris, " =%s copy ", Iris_CodegenTypeToQbeWideType(&node->as.lit.type));
     Iris_WriteNumLit(iris, node->as.lit);
     Iris_Write(iris, "\n");
   }
@@ -674,26 +694,6 @@ static void_t Iris_CodegenGenerateStmt(Iris* iris, Iris_Node* node)
   }
 }
 
-static char_t Iris_CodegenDecodeChar(const char_t* ch, size_t* i)
-{
-  if(*ch == '\\')
-  {
-    (*i)++;
-    switch(*(ch + 1))
-    {
-      case 'r':   return '\r';
-      case 'n':   return '\n';
-      case '\\':  return '\\';
-      case '\'':  return '\'';
-      case '"':   return '"';
-      default:
-        Iris_Panic("unknown escape sequence (%c)", *(ch + 1));
-    }
-  }
- 
-  return *ch;
-}
-
 static void_t Iris_CodegenGenerateGConstants(Iris* iris, Iris_Node* node)
 {
   Iris_StrctMember member = {0};
@@ -708,9 +708,9 @@ static void_t Iris_CodegenGenerateGConstants(Iris* iris, Iris_Node* node)
     for(size_t i = 0; i < node->as.lit.as.str.len; i++)
     {
       if(i > 0) Iris_Write(iris, ", ");
-      Iris_WriteFmt(iris, "b %i", Iris_CodegenDecodeChar(node->as.lit.as.str.ptr + i, &i));
+      Iris_WriteFmt(iris, "b %hhd", Iris_CodegenEscapeChar(node->as.lit.as.str.ptr + i, &i));
     }
-
+    
     Iris_WriteNL(iris, ", b 0 }");
   }
   else if(node->kind == NODE_VAR && !node->as.var.is_local)
