@@ -13,7 +13,7 @@ static Iris_Node* Iris_ParserParseBinExpr(Iris* iris, Iris_Module* module, Iris_
 #define Iris_ParserIsStrctLit(module)     (Iris_ParserIs(Iris_LexerPickToken(module, 0), TK_IDENT) && Iris_ParserIs(Iris_LexerPickToken(module, 1), TK_LBRACE))
 #define Iris_ParserIsMemberAccess(module) (Iris_ParserIs(Iris_LexerPickToken(module, 0), TK_IDENT) && Iris_ParserIs(Iris_LexerPickToken(module, 1), TK_COLON))
 
-// Remove/Replace with better solution.
+// TODO: Remove or Replace with better solution.
 
 static Iris_ParserCtx Iris_ParserSwitchCtx(Iris_Module* module, Iris_ParserCtx* ctx)
 {
@@ -68,6 +68,19 @@ static Iris_StrctMember* Iris_ParserStrctGetMember(const Iris_StrctMembers* memb
   }
 
   return null;
+}
+
+static Iris_StrctMember* Iris_ParserStrctTryGetMember(Iris_StrctDefStmt* strctdef, Iris_Token* name)
+{
+  Iris_StrctMember* member = null;
+
+  member = Iris_ParserStrctGetMember(&strctdef->members, name->ptr, name->len);
+
+  if(!member)
+    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &name->loc, "struct \"%s\" does not have member with name \"%.*s\"", 
+      strctdef->symbol.buff, Iris_As(i32_t, name->len), name->ptr);
+
+  return member;
 }
 
 static Iris_Node* Iris_ParserScopeGet(const Iris_BodyStmt* body, const char_t* name, size_t len, Iris_NodeKind kind, bool_t look_global)
@@ -316,9 +329,11 @@ static Iris_Node* Iris_ParserNewNode(Iris_Arena* arena, Iris_Location* loc, Iris
   
   if(!node) 
     Iris_Panic("failed to allocate memory for new ast node");
-  
+ 
+  if(loc)
+    node->loc = *loc;
+
   node->kind = kind;
-  node->loc = *loc;
   
   return node;
 }
@@ -487,18 +502,13 @@ static Iris_Node* Iris_ParserNewFnCallExpr(Iris_Arena* arena, Iris_Location* loc
   return node;
 }
 
-static Iris_Node* Iris_ParserParseFnCallExpr(Iris* iris, Iris_Module* module)
+static Iris_Node* Iris_ParserParseFnCallExpr(Iris* iris, Iris_Module* module, Iris_FnDefStmt* fndef)
 {
   Iris_Node* child = null;
   Iris_Token* token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-  Iris_Node* def = Iris_ParserScopeGet(module->parser.ctx.local, token->ptr, token->len, NODE_DEF_FN, true);
   Iris_Node* node = null;
  
-  if(!def)
-    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "can not call undefined function \"%.*s\"",
-      Iris_As(i32_t, token->len), token->ptr);
-
-  node = Iris_ParserNewFnCallExpr(iris->mem, &token->loc, &def->as.fn_def);
+  node = Iris_ParserNewFnCallExpr(iris->mem, &token->loc, fndef);
   Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LPAR));
 
   while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RPAR)))
@@ -513,45 +523,75 @@ static Iris_Node* Iris_ParserParseFnCallExpr(Iris* iris, Iris_Module* module)
   return node;
 }
 
-// TODO: Implement access of nested members.
-static Iris_Node* Iris_ParserParseMemberAccess(Iris* iris, Iris_Module* module, Iris_VarStmt* var)
+static void_t Iris_ParserParseStrctLitMembers(Iris* iris, Iris_Module* module, Iris_BodyStmt* body, Iris_Node* node)
 {
-  Iris_Node* node = null;
-  Iris_Node* fncall = null;
-  Iris_Token* token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-  Iris_StrctMember* member = null;
-  Iris_Node* child = null;
-
-  Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
-  token = Iris_ParserExpectAndPick(module, 0, Iris_ParserTKL(TK_IDENT));
-  member = Iris_ParserStrctGetMember(&Iris_As(Iris_StrctDefStmt*, var->type.data)->members, token->ptr, token->len);
-
-  if(!member)
-    Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "struct does not have member with name \"%.*s\"", Iris_As(i32_t, token->len), token->ptr);
-
-  node = Iris_ParserNewNode(iris->mem, &token->loc, NODE_MEMBER_ACCESS);
-  node->as.member_access.member = *member;
-  node->as.member_access.var = var;
-
-  if(Iris_ParserIsFnCall(module))
-  {
-    node->kind = NODE_MEMBER_CALL;
-    fncall = Iris_ParserNewFnCallExpr(iris->mem, &token->loc, member->type.data);
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LPAR));
-
-    while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RPAR)))
-    {
-      child = Iris_ParserParseBinExpr(iris, module, module->parser.ctx.local, 0);
-      Iris_ArrayPush(fncall->as.fn_call.args, child);
-      if(Iris_LexerPickToken(module, 0)->kind == TK_COMMA) Iris_LexerConsumeToken(module);
-    }
+  Iris_Token* token = null;
+  Iris_StrctMember* memberdef = null;
+  Iris_StrctMember member = {0};
   
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RPAR));
-    node->as.member_access.member.val = fncall;
+  Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LBRACE));
+  
+  while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RBRACE)))
+  {
+    token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+    memberdef = Iris_ParserStrctGetMember(&Iris_As(Iris_StrctDefStmt*, node->as.lit.type.data)->members, token->ptr, token->len);
+    
+    if(!memberdef)
+      Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &token->loc, "struct \"%s\" does not have member with name \"%.*s\"", 
+        Iris_As(Iris_StrctDefStmt*, node->as.lit.type.data)->symbol.buff, Iris_As(i32_t, token->len), token->ptr);
+
+    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
+    member = *memberdef;
+    member.val = Iris_ParserParseBinExpr(iris, module, body, 0);
+
+    if(Iris_LexerPickToken(module, 0)->kind == TK_COMMA) Iris_LexerConsumeToken(module);
+
+    Iris_ArrayPush(node->as.lit.as.strct, member);
+    if(!node->as.lit.as.strct.buff) Iris_Panic("failed to expand struct members buffer");
   }
-  else
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+    
+  Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RBRACE));
+}
+
+static Iris_Node* Iris_ParserParseStrctMemberAccess(Iris* iris, Iris_Module* module, Iris_StrctDefStmt* strctdef)
+{
+  size_t offset = 0;
+  Iris_NodeKind kind = NODE_MEMBER_ACCESS;
+  Iris_Node* node = null;
+  Iris_Node* val = null;
+  Iris_StrctMember* memberdef = null;
+  Iris_Token* token = null;
+
+  do
+  {
+    token = Iris_ParserExpectAndPick(module, 0, Iris_ParserTKL(TK_IDENT));
+    memberdef = Iris_ParserStrctTryGetMember(strctdef, token);
+
+    if(Iris_ParserIsFnCall(module))
+    {
+      if(memberdef->type.kind != TP_FN_PTR)
+        Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "\"%s\" is not a function and can not be called", memberdef->symbol.buff);
+
+      kind = NODE_MEMBER_CALL;
+      val = Iris_ParserParseFnCallExpr(iris, module, memberdef->type.data);
+      break;
+    }
+    else
+    {
+      offset += memberdef->offset;
+
+      if(memberdef->type.kind != TP_STRCT && Iris_ParserIs(Iris_LexerPickToken(module, 0), TK_COLON))
+        Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "you are trying to access struct member, but \"%s\" is not a struct", memberdef->symbol.buff);
+    
+      strctdef = memberdef->type.data;
+      Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+    }
+  } while(Iris_ParserParseAll(module, Iris_ParserTKL(TK_COLON, TK_IDENT)) && Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON)));
+  
+  node = Iris_ParserNewNode(iris->mem, &token->loc, kind);
+  node->as.member_access.member = *memberdef;
+  node->as.member_access.member.val = val;
+  node->as.member_access.offset = offset;
 
   return node;
 }
@@ -561,8 +601,6 @@ static Iris_Node* Iris_ParserParsePrimaryExpr(Iris* iris, Iris_Module* module, I
   Iris_Token* token = Iris_LexerPickToken(module, 0);
   Iris_Node* node = null;
   Iris_Node* tmp = null;
-  Iris_StrctMember* member_def = null;
-  Iris_StrctMember member = {0};
   Iris_Type type = {0};
 
   if(Iris_ParserIs(token, TK_LIT_NUM))
@@ -609,6 +647,7 @@ static Iris_Node* Iris_ParserParsePrimaryExpr(Iris* iris, Iris_Module* module, I
   {
     type.kind = TP_STRCT;
     node = Iris_ParserScopeGet(body, token->ptr, token->len, NODE_DEF_STRCT, true);
+    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
     
     if(!node)
       Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "can not find structure \"%.*s\"", Iris_As(i32_t, token->len), token->ptr);
@@ -616,42 +655,37 @@ static Iris_Node* Iris_ParserParsePrimaryExpr(Iris* iris, Iris_Module* module, I
     type.data = &node->as.strct_def;
     type.size = node->as.strct_def.size;
     node = Iris_ParserNewLitExpr(iris->mem, &token->loc, &type, NODE_LIT_STRCT);
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LBRACE));
-    
-    // TODO: Implement auto initialization of not initialized members.
-    while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RBRACE)))
-    {
-      token = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-      member_def = Iris_ParserStrctGetMember(&Iris_As(Iris_StrctDefStmt*, type.data)->members, token->ptr, token->len);
-      
-      if(!member_def)
-        Iris_Diagnostic(IRIS_ERR, IRIS_ERR_TYPE, &token->loc, "struct \"%s\" does not have member with name \"%.*s\"", 
-          Iris_As(Iris_StrctDefStmt*, type.data)->symbol.buff, Iris_As(i32_t, token->len), token->ptr);
-
-      Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
-      member = *member_def;
-      member.val = Iris_ParserParseBinExpr(iris, module, body, 0);
-      
-      if(Iris_LexerPickToken(module, 0)->kind == TK_COMMA) Iris_LexerConsumeToken(module);
-      
-      Iris_ArrayPush(node->as.lit.as.strct, member);
-      if(!node->as.lit.as.strct.buff) Iris_Panic("failed to expand struct members buffer");
-    }
-    
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RBRACE));
+    Iris_ParserParseStrctLitMembers(iris, module, body, node);
   }
   else if(Iris_ParserIs(token, TK_IDENT))
   {
     if(Iris_ParserIsFnCall(module))
-      node = Iris_ParserParseFnCallExpr(iris, module);
+    {
+      if(!(tmp = Iris_ParserScopeGet(body, token->ptr, token->len, NODE_DEF_FN, true)))
+        Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "can not find function \"%.*s\"", Iris_As(i32_t, token->len), token->ptr);
+      
+      node = Iris_ParserParseFnCallExpr(iris, module, &tmp->as.fn_def);
+    }
     else
     {
       if(!(tmp = Iris_ParserScopeGet(body, token->ptr, token->len, NODE_VAR, true)))
         Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "can not find variable \"%.*s\"", Iris_As(i32_t, token->len), token->ptr);
-      
+ 
       if(Iris_ParserIsMemberAccess(module))
-        node = Iris_ParserParseMemberAccess(iris, module, &tmp->as.var);
+      {
+        Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+        Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
+        node = Iris_ParserParseStrctMemberAccess(iris, module, tmp->as.var.type.data);
+        node->as.member_access.var = &tmp->as.var;
+      
+        if(Iris_ParserIs((token = Iris_LexerPickToken(module, 0)), TK_LBRACE))
+        {
+          if(node->as.member_access.member.type.kind != TP_STRCT)
+            Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &token->loc, "can not use primitive type \"%s\" as a type for struct literal", Iris_ParserTypeToString(&node->as.member_access.member.type));
+          node = Iris_ParserNewLitExpr(iris->mem, &token->loc, &node->as.member_access.member.type, NODE_LIT_STRCT);
+          Iris_ParserParseStrctLitMembers(iris, module, body, node);
+        }
+      }
       else
       {
         node = Iris_ParserNewNode(iris->mem, &token->loc, NODE_IDENT);
@@ -659,21 +693,6 @@ static Iris_Node* Iris_ParserParsePrimaryExpr(Iris* iris, Iris_Module* module, I
         Iris_LexerConsumeToken(module);
       }
     }
-  }
-  else if(Iris_ParserIs(token, TK_LSBRACKET))
-  {
-    node = Iris_ParserNewLitExpr(iris->mem, &token->loc, null, NODE_LIT_ARR);
-    
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LSBRACKET));
-
-    while((token = Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RSBRACKET))))
-    {
-      tmp = Iris_ParserParseBinExpr(iris, module, body, 0);
-      Iris_ArrayPush(node->as.lit.as.arr, tmp);
-      if(Iris_LexerPickToken(module, 0)->kind == TK_COMMA) Iris_LexerConsumeToken(module);
-    }
-    
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RSBRACKET));
   }
   else if(Iris_ParserIs(token, TK_LPAR))
   {
@@ -760,62 +779,69 @@ static Iris_Node* Iris_ParserParseBinExpr(Iris* iris, Iris_Module* module, Iris_
 static Iris_Type Iris_ParserParseType(Iris* iris, Iris_Module* module)
 {
   Iris_Type type = {0};
-  Iris_Token* typename = Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT, TK_TYPE));
-  Iris_Token* token = Iris_LexerPickToken(module, 0);
+  Iris_Token* typename = Iris_ParserExpectAndPick(module, 0, Iris_ParserTKL(TK_IDENT, TK_TYPE));
   Iris_Node* def = null;
-  Iris_Type* base = null;
+  Iris_Type* data = null;
   Iris_Type* tmp = null;
 
   type.kind = Iris_ParserTokenToTypeKind(typename);
-  type.is_signed = Iris_ParserIsSigned(typename);
   
   if(type.kind == TP_STRCT)
   {
-    def = Iris_ParserScopeGet(module->parser.ctx.global, typename->ptr, typename->len, NODE_DEF_STRCT, true);
-    
+    // Try find struct definition in namespace.
+    if(Iris_ParserIs(Iris_LexerPickToken(module, 1), TK_COLON))
+      def = Iris_ParserParsePrimaryExpr(iris, module, module->parser.ctx.global);
+    // Try find struct definition in global scope.
+    else
+    {
+      Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
+      def = Iris_ParserScopeGet(module->parser.ctx.global, typename->ptr, typename->len, NODE_DEF_STRCT, true);
+    }
+
     if(!def)
-      Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &token->loc, "can not find structure \"%.*s\"", Iris_As(i32_t, typename->len), typename->ptr);
-    
-    type.size = def->as.strct_def.size;
-    type.data = &def->as.strct_def;
+      Iris_Diagnostic(IRIS_ERR, IRIS_ERR_NOT_FOUND, &typename->loc, "can not find structure \"%.*s\"", Iris_As(i32_t, typename->len), typename->ptr);
+    if(def->kind == NODE_MEMBER_ACCESS && def->as.member_access.member.type.kind != TP_STRCT)
+      Iris_Diagnostic(IRIS_ERR, IRIS_ERR_SYNTAX, &typename->loc, "\"%s\" is not a struct definition", def->as.member_access.member.symbol.buff);
+
+    if(def->kind == NODE_MEMBER_ACCESS)
+      type = def->as.member_access.member.type;
+    else
+    {
+      type.size = def->as.strct_def.size;
+      type.data = &def->as.strct_def;
+    }
   }
   else
+  {
+    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT, TK_TYPE));
     type.size = Iris_ParserTypeKindToSize(type.kind);
+    type.is_signed = Iris_ParserIsSigned(typename);
+  }
 
-  if(Iris_ParserIs(token, TK_STAR))
+  if(Iris_ParserIs(Iris_LexerPickToken(module, 0), TK_STAR))
   {
     while(Iris_ParserParseAll(module, Iris_ParserTKL(TK_STAR)))
     {
       Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_STAR));
-      base = Iris_ArenaAlloc(iris->mem, sizeof(Iris_Type));
-      base->kind = type.kind;
-      base->size = type.size;
-      base->is_signed = type.is_signed;
+      data = Iris_ArenaAlloc(iris->mem, sizeof(Iris_Type));
+      data->kind = type.kind;
+      data->size = type.size;
+      data->is_signed = type.is_signed;
       
       if(type.data)
       {
         tmp = type.data;
-        type.data = base;
+        type.data = data;
         Iris_As(Iris_Type*, type.data)->data = tmp;
         tmp = null;
       }
       else
-        type.data = base;
+        type.data = data;
 
       type.kind = TP_PTR;
       type.size = Iris_ParserTypeKindToSize(TP_PTR); 
       type.is_signed = false;
     }
-  }
-  else if(Iris_ParserIs(token, TK_LSBRACKET))
-  {
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_LSBRACKET));
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_RSBRACKET));
-   
-    type.data = Iris_ArenaAlloc(iris->mem, sizeof(Iris_Type));
-    Iris_As(Iris_Type*, type.data)->kind = type.kind;
-    Iris_As(Iris_Type*, type.data)->size = Iris_ParserTypeKindToSize(type.kind); 
-    type.kind = TP_PTR;
   }
 
   return type;
@@ -1070,7 +1096,7 @@ static Iris_Node* Iris_ParserImprtToStrctDefStmt(Iris* iris, Iris_Nodes* exprts,
     else if(exprt->kind == NODE_DEF_STRCT)
     {
       member.symbol = exprt->as.strct_def.symbol;
-      member.val = null;
+      member.val = exprt;
       member.type.kind = TP_STRCT;
       member.type.data = &exprt->as.strct_def;
       member.type.size = exprt->as.strct_def.size;
@@ -1159,33 +1185,6 @@ static void_t Iris_ParserParseImprtStmt(Iris* iris, Iris_Module* module)
   Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_SEMI));
 }
 
-static Iris_StrctMember Iris_ParserParseMember(Iris* iris, Iris_Module* module, size_t offset)
-{
-  Iris_Token* token = Iris_LexerPickToken(module, 0);
-  Iris_Node* node = null;
-  Iris_StrctMember member = {0};
-
-  member.offset = offset;
-
-  if(Iris_ParserIs(token, TK_FN))
-  {
-    node = Iris_ParserParseFnDefStmt(iris, module);
-    member.type.kind = TP_FN_PTR;
-    member.type.size = Iris_ParserTypeKindToSize(member.type.kind);
-    member.type.data = &node->as.fn_def;
-    member.symbol = node->as.fn_def.symbol;
-  }
-  else
-  {
-    member.symbol = Iris_ParserTokenToString(iris->mem, token);
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT));
-    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
-    member.type = Iris_ParserParseType(iris, module);
-  }
-
-  return member;
-}
-
 static Iris_Node* Iris_ParserParseStrctDefStmt(Iris* iris, Iris_Module* module)
 {
   Iris_Node* node = null;
@@ -1199,10 +1198,13 @@ static Iris_Node* Iris_ParserParseStrctDefStmt(Iris* iris, Iris_Module* module)
 
   while(Iris_ParserParseUntil(module, Iris_ParserTKL(TK_RBRACE)))
   {
-    member = Iris_ParserParseMember(iris, module, node->as.strct_def.size);
+    member.symbol = Iris_ParserTokenToString(iris->mem, Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_IDENT)));
+    Iris_ParserExpectAndConsume(module, Iris_ParserTKL(TK_COLON));
+    member.type = Iris_ParserParseType(iris, module);
+    member.offset = node->as.strct_def.size;
     node->as.strct_def.size += member.type.size;
-    
     Iris_ArrayPush(node->as.strct_def.members, member);
+    
     if(!node->as.strct_def.members.buff) 
       Iris_Panic("failed to expand struct members buffer");
   }
@@ -1410,7 +1412,7 @@ void_t Iris_ParserDump(const Iris_Node* node)
     case NODE_MEMBER_ACCESS:
     {
       printf("[name: %s, offset: %zu]\n", node->as.member_access.member.symbol.buff, node->as.member_access.member.offset);
-      if(node->as.member_access.member.type.kind == TP_FN_PTR)
+      if(node->as.member_access.member.val)
         Iris_ParserDump(node->as.member_access.member.val);
     } break;
     case NODE_UNKNOWN:
@@ -1482,7 +1484,7 @@ const char_t* Iris_ParserTypeToString(const Iris_Type* type)
     case TP_I64:
       if(type->is_signed)
         return "i64";
-      return "i64";
+      return "u64";
     case TP_UNKNOWN:
     default:
       Iris_Panic("failed to convert type kind \"%i\" to string", type->kind);
